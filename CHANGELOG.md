@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- Add quick-run for Jadeer entry files: a `▶ Run main` CodeLens above a top-level `func main(...)`, an editor-title/context menu action, and the `Jadeer: Run main` command.
+- Quick run saves a dirty document first, opens a dedicated VS Code terminal using the configured `jadeer.toolkit.cliPath`, and executes `jadeer run <entry.jde>` with the workspace folder (or file directory) as cwd.
+- Prewarm the LSP server by activating on `workspaceContains:**/*.jde` and `onStartupFinished` in addition to `onLanguage:jadeer`, so the first completion after opening a workspace is less likely to wait for server startup.
+
 ## 0.11.0
 
 - Minimal stdio LSP server (zero npm dependencies) with JSON-RPC lifecycle, full document sync, `publishDiagnostics`.

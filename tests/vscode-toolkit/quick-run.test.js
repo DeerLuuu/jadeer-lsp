@@ -1,0 +1,161 @@
+'use strict';
+
+// Quick-run feature: CodeLens above top-level `func main(...)` and the
+// `jadeer.runMain` command (save dirty buffer, open terminal running the CLI).
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path');
+const os = require('os');
+const { createMockVscode } = require('./mock-vscode');
+const { createProviders } = require('../../extension.js');
+
+function setup(configOverrides) {
+  const mock = createMockVscode();
+  const config = Object.assign({
+    cliPath: 'C:\\tools\\jadeer.exe',
+    enableDiagnostics: false,
+    debounceMs: 0,
+    checkTimeoutMs: 10000,
+    enableFormatting: false,
+    maxAnalysisChars: 400000,
+    lsp: { enabled: false }
+  }, configOverrides || {});
+  const errors = [];
+  let serviceDisposed = 0;
+  const service = {
+    setDocument() {},
+    removeDocument() {},
+    dispose() { serviceDisposed += 1; },
+    diagnostics: {
+      runCheck() { throw new Error('legacy diagnostics must not run in quick-run tests'); },
+      cancelAll() {}
+    },
+    completions() { return []; },
+    hover() { return null; },
+    definition() { return null; },
+    documentSymbols() { return []; },
+    foldingRanges() { return []; },
+    formatDocument() { return []; }
+  };
+  const env = {
+    log: () => {},
+    getConfig: () => config,
+    showErrorMessage: (message) => { errors.push(String(message)); return Promise.resolve(undefined); },
+    createService: () => service
+  };
+  const result = createProviders(mock, service, env);
+  return {
+    mock, errors, result, service,
+    dispose() {
+      try { result.dispose(); } catch (_) { /* ignore */ }
+      try { service.dispose(); } catch (_) { /* ignore */ }
+    },
+    get serviceDisposed() { return serviceDisposed; }
+  };
+}
+
+test('CodeLens: one "▶ Run main" lens on main line, none without main', () => {
+  const h = setup();
+  try {
+    const provider = h.mock.provider('codeLens');
+    assert.ok(provider, 'registerCodeLensProvider registered');
+    assert.equal(h.mock.registered.codeLens.length, 1);
+    assert.equal(h.mock.registered.codeLens[0].selector, 'jadeer');
+
+    const doc = h.mock.openDocument({
+      fsPath: path.join(os.tmpdir(), 'jadeer-quick-run', 'main.jde'),
+      text: '# func main() -> void:\nfunc helper() -> int:\n    return 1\n\nfunc main() -> void:\n    print(1)\n'
+    });
+    const lenses = provider.provideCodeLenses(doc);
+    assert.equal(lenses.length, 1);
+    assert.equal(lenses[0].range.start.line, 4, 'comment and helper lines are skipped');
+    assert.equal(lenses[0].range.start.character, 0);
+    assert.equal(lenses[0].range.end.line, 4);
+    assert.equal(lenses[0].range.end.character, 0);
+    assert.equal(lenses[0].command.title, '▶ Run main');
+    assert.equal(lenses[0].command.command, 'jadeer.runMain');
+    assert.deepEqual(lenses[0].command.arguments, [doc.uri.toString()]);
+
+    const noMain = h.mock.createDocument({ text: 'func helper() -> void:\n    pass\n' });
+    assert.deepEqual(provider.provideCodeLenses(noMain), []);
+
+    const nonJadeer = h.mock.createDocument({ text: 'func main() -> void:\n    pass\n', languageId: 'javascript' });
+    assert.deepEqual(provider.provideCodeLenses(nonJadeer), []);
+    assert.deepEqual(provider.provideCodeLenses(h.mock.createDocument({ text: '' })), []);
+  } finally {
+    h.dispose();
+  }
+});
+
+test('jadeer.runMain: saves dirty document and opens terminal with cliPath + run args + cwd', async () => {
+  const h = setup();
+  try {
+    const dir = path.join(os.tmpdir(), 'jadeer-quick-run');
+    const entry = path.join(dir, 'main.jde');
+    const doc = h.mock.openDocument({ fsPath: entry, text: 'func main() -> void:\n    print(1)\n' });
+    h.mock.setActiveEditor(doc);
+
+    let saves = 0;
+    doc.isDirty = true;
+    doc.save = async () => { saves += 1; doc.isDirty = false; return true; };
+
+    await h.mock.executeCommand('jadeer.runMain', doc.uri.toString());
+    assert.equal(saves, 1, 'dirty buffer saved once');
+    assert.equal(h.errors.length, 0);
+    assert.equal(h.mock.terminals.length, 1);
+    const term = h.mock.terminals[0];
+    assert.equal(term.options.name, 'Jadeer Run');
+    assert.equal(term.options.shellPath, 'C:\\tools\\jadeer.exe');
+    assert.deepEqual(term.options.shellArgs, ['run', entry]);
+    assert.equal(term.options.cwd, path.dirname(entry));
+    assert.equal(term.shown, true);
+    assert.equal(term.sentText, undefined, 'executable + args are launched directly (no shell quoting)');
+  } finally {
+    h.dispose();
+  }
+});
+
+test('jadeer.runMain: command palette (no URI arg) runs active Jadeer document; workspace folder used as cwd', async () => {
+  const h = setup();
+  try {
+    const workspaceDir = path.join(os.tmpdir(), 'jadeer-quick-run-ws');
+    const entry = path.join(workspaceDir, 'src', 'main.jde');
+    h.mock.workspace.workspaceFolders = [{ uri: { fsPath: workspaceDir }, name: 'ws' }];
+    const doc = h.mock.openDocument({ fsPath: entry, text: 'func main() -> void:\n    print(1)\n' });
+    h.mock.setActiveEditor(doc);
+    doc.isDirty = false;
+
+    await h.mock.executeCommand('jadeer.runMain');
+    assert.equal(h.errors.length, 0);
+    assert.equal(h.mock.terminals.length, 1);
+    const term = h.mock.terminals[0];
+    assert.deepEqual(term.options.shellArgs, ['run', entry]);
+    assert.equal(term.options.cwd, workspaceDir);
+  } finally {
+    h.dispose();
+  }
+});
+
+test('jadeer.runMain: untitled / missing / failed save produce errors and never spawn a terminal', async () => {
+  const h = setup();
+  try {
+    const untitled = h.mock.openDocument({ scheme: 'untitled', text: 'func main() -> void:\n    pass\n' });
+    h.mock.setActiveEditor(untitled);
+    await h.mock.executeCommand('jadeer.runMain');
+    assert.equal(h.mock.terminals.length, 0);
+    assert.ok(h.errors.some((m) => m.includes('保存')));
+
+    h.errors.length = 0;
+    const entry = path.join(os.tmpdir(), 'jadeer-quick-run', 'fail.jde');
+    const doc = h.mock.openDocument({ fsPath: entry, text: 'func main() -> void:\n    pass\n' });
+    h.mock.setActiveEditor(doc);
+    doc.isDirty = true;
+    doc.save = async () => false;
+    await h.mock.executeCommand('jadeer.runMain', doc.uri.toString());
+    assert.equal(h.mock.terminals.length, 0);
+    assert.ok(h.errors.some((m) => m.includes('保存')));
+  } finally {
+    h.dispose();
+  }
+});

@@ -26,7 +26,7 @@ const JADEER_LANGUAGE = 'jadeer';
 const OUTPUT_CHANNEL_NAME = 'Jadeer Toolkit';
 const MAX_RING_LINES = 500;
 const ERROR_MESSAGE_INTERVAL_MS = 60000;
-const LSP_CLIENT_VERSION = '0.11.0';
+const LSP_CLIENT_VERSION = '0.12.0';
 const LSP_MAX_AUTO_RESTARTS = 3;
 
 const DEFAULT_CONFIG = {
@@ -51,6 +51,21 @@ const DEFAULT_LSP_CONFIG = Object.freeze({
   cliPath: 'jadeer'
 });
 const LSP_CONFIG_KEYS = ['enabled', 'nodePath', 'serverPath', 'enableDiagnostics', 'diagnosticDebounceMs', 'checkTimeoutMs', 'maxDocumentChars'];
+
+/**
+ * Find the line of the top-level `func main(...)` declaration. Kept as a
+ * small pure helper so the CodeLens and tests share the same rule. Comments
+ * and indented nested declarations are not considered.
+ */
+function findMainLineNumber(text) {
+  const lines = String(text === undefined || text === null ? '' : text).split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*#/.test(line)) continue;
+    if (/^\s*func\s+main\s*\(/.test(line)) return i;
+  }
+  return -1;
+}
 
 /** LSP CompletionItemKind (standard 1..25) → VS Code enum member name. */
 const LSP_COMPLETION_KIND_NAMES = {
@@ -960,6 +975,78 @@ function createProviders(vscode, service, env) {
       }
       lspLog('info', 'jadeer.lsp.restart: resetting the automatic-restart budget and restarting the LSP server');
       restartLsp('manual', true);
+    } catch (err) {
+      reportCommandError(err);
+    }
+  }
+
+  /**
+   * Quick-run the Jadeer main entry for the current file.
+   *
+   * Saves a dirty buffer first (the native `jadeer run <entry>` reads the file
+   * from disk), then opens a dedicated terminal whose executable is the
+   * configured CLI. Using shellPath/shellArgs avoids platform-specific shell
+   * quoting and keeps paths with spaces/non-ASCII characters intact.
+   */
+  async function commandRunMain(uriArg) {
+    try {
+      const docs = vscode.workspace && Array.isArray(vscode.workspace.textDocuments)
+        ? vscode.workspace.textDocuments
+        : [];
+      let doc = null;
+      if (typeof uriArg === 'string') {
+        doc = docs.find((d) => {
+          try { return docKey(d) === uriArg; } catch (_) { return false; }
+        }) || null;
+      } else if (uriArg && typeof uriArg === 'object') {
+        doc = docs.find((d) => {
+          try { return d.uri && uriArg.toString && docKey(d) === String(uriArg); } catch (_) { return false; }
+        }) || null;
+      }
+      if (!doc && vscode.window && vscode.window.activeTextEditor) {
+        doc = vscode.window.activeTextEditor.document || null;
+      }
+      if (!doc) {
+        showErrorMessage('Jadeer: 请先打开一个 .jde 文件');
+        return;
+      }
+      if (!isJadeerDoc(doc)) {
+        showErrorMessage('Jadeer: 只能运行 Jadeer (.jde) 文件');
+        return;
+      }
+      if (doc.isDirty && typeof doc.save === 'function') {
+        const saved = await doc.save();
+        if (saved === false) {
+          showErrorMessage('Jadeer: 保存当前文件失败，已取消运行');
+          return;
+        }
+      }
+      const entry = doc.uri && doc.uri.fsPath ? doc.uri.fsPath : (doc.fileName || '');
+      if (doc.isUntitled || !entry) {
+        showErrorMessage('Jadeer: 请先保存 .jde 文件再运行');
+        return;
+      }
+      const config = readConfig();
+      const cliPath = config.cliPath || 'jadeer';
+      let cwd = path.dirname(entry);
+      try {
+        if (vscode.workspace && typeof vscode.workspace.getWorkspaceFolder === 'function' && doc.uri) {
+          const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
+          if (folder && folder.uri && folder.uri.fsPath) cwd = folder.uri.fsPath;
+        }
+      } catch (_) { /* keep the file's directory */ }
+      if (!vscode.window || typeof vscode.window.createTerminal !== 'function') {
+        showErrorMessage('Jadeer: 当前 VS Code 环境不支持打开集成终端');
+        return;
+      }
+      if (lspSettings.enabled) lspLog('info', 'jadeer.runMain: ' + entry);
+      const terminal = vscode.window.createTerminal({
+        name: 'Jadeer Run',
+        cwd,
+        shellPath: cliPath,
+        shellArgs: ['run', entry]
+      });
+      if (terminal && typeof terminal.show === 'function') terminal.show(true);
     } catch (err) {
       reportCommandError(err);
     }
@@ -2100,6 +2187,28 @@ function createProviders(vscode, service, env) {
     }
   };
 
+  const runMainCodeLensProvider = {
+    provideCodeLenses(document, token) {
+      try {
+        if (!isJadeerDoc(document)) return [];
+        const line = findMainLineNumber(docText(document));
+        if (line < 0) return [];
+        if (typeof vscode.CodeLens !== 'function' || typeof vscode.Range !== 'function') return [];
+        const range = new vscode.Range(line, 0, line, 0);
+        const lens = new vscode.CodeLens(range);
+        lens.command = {
+          title: '▶ Run main',
+          command: 'jadeer.runMain',
+          arguments: [docKey(document)]
+        };
+        return [lens];
+      } catch (err) {
+        logError('provideCodeLenses', err);
+        return [];
+      }
+    }
+  };
+
   function registerProvider(registerFnName, selector, provider, ...extra) {
     try {
       if (!vscode.languages || typeof vscode.languages[registerFnName] !== 'function') return;
@@ -2115,6 +2224,7 @@ function createProviders(vscode, service, env) {
   registerProvider('registerDefinitionProvider', JADEER_LANGUAGE, definitionProvider);
   registerProvider('registerDocumentSymbolProvider', JADEER_LANGUAGE, documentSymbolProvider);
   registerProvider('registerFoldingRangeProvider', JADEER_LANGUAGE, foldingProvider);
+  registerProvider('registerCodeLensProvider', JADEER_LANGUAGE, runMainCodeLensProvider);
   if (initialConfig.enableFormatting) {
     registerProvider('registerDocumentFormattingEditProvider', JADEER_LANGUAGE, formattingProvider);
     registerProvider('registerDocumentRangeFormattingEditProvider', JADEER_LANGUAGE, rangeFormattingProvider);
@@ -2124,6 +2234,7 @@ function createProviders(vscode, service, env) {
   registerCommand('jadeer.toolkit.showOutput', commandShowOutput);
   registerCommand('jadeer.toolkit.resetService', commandResetService);
   registerCommand('jadeer.lsp.restart', commandLspRestart);
+  registerCommand('jadeer.runMain', commandRunMain);
 
   registerListener(vscode.workspace, 'onDidOpenTextDocument', handleOpen);
   registerListener(vscode.workspace, 'onDidChangeTextDocument', handleChange);

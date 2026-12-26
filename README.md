@@ -2,10 +2,11 @@
 
 Jadeer 语言的 VS Code 支持：TextMate 高亮、Snippets、最小 LSP（补全 / hover / 同文档跳转 / 文档符号 / 折叠 / 诊断）以及本地安全格式化。
 
-- 当前版本：**0.11.0**
+- 当前版本：**0.12.0**
 - VS Code：**≥ 1.80**
 - 无第三方 npm 依赖，无需 `npm install`，不使用 `vscode-languageclient`
 - LSP server 是内置的零依赖 Node.js stdio 服务器；需要 Node.js ≥ 16.17（扩展默认用 VS Code 的 `process.execPath` + `ELECTRON_RUN_AS_NODE=1` 尝试启动，失败再找 PATH 的 `node`）
+- 扩展会在 `workspaceContains:**/*.jde` 或 VS Code 启动完成时预热 LSP，减少刚打开 `.jde` 文件时首次补全的等待
 
 ## 功能
 
@@ -19,6 +20,7 @@ Jadeer 语言的 VS Code 支持：TextMate 高亮、Snippets、最小 LSP（补�
 | 折叠 | 缩进块、注释块、三引号字符串、import 组 |
 | 诊断 | 统一 native `jadeer check <entry> [--sema-root <root>] --json`，只读 stdout；脏缓冲在临时影子工作区检查，不写用户项目树 |
 | 格式化 | 仍由本地旧 provider 提供（仅安全空白处理） |
+| 快速运行 | 编辑器 `func main` 上方显示 `▶ Run main` CodeLens；编辑器标题/右键菜单与命令面板提供 `Jadeer: Run main`；保存脏缓冲后在集成终端运行 `jadeer run <entry>` |
 | 状态栏 / 输出 | 显示 LSP 状态；输出通道 Jadeer Toolkit；`Jadeer: Restart LSP Server` |
 
 ## 安装 / 打包
@@ -39,13 +41,13 @@ snippets/
 
 ```powershell
 cd S:\jadeer-lsp
-npx --yes @vscode/vsce package --out jadeer-language-0.11.0.vsix
+npx --yes @vscode/vsce package --out jadeer-language-0.12.0.vsix
 ```
 
 本地安装：
 
 ```powershell
-code --install-extension .\jadeer-language-0.11.0.vsix
+code --install-extension .\jadeer-language-0.12.0.vsix
 ```
 
 VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F5 启动 Extension Development Host。
@@ -83,9 +85,19 @@ VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F
 - `Jadeer: Show Toolkit Output`
 - `Jadeer: Reset Toolkit Service`
 - `Jadeer: Restart LSP Server`
+- `Jadeer: Run main`（也可点击 `func main` 上方的 `▶ Run main` CodeLens，或使用编辑器标题栏/右键菜单）
+
+快速运行会：
+
+- 若当前文件有未保存修改，先保存
+- 使用 `jadeer.toolkit.cliPath` 配置的 CLI
+- 在工作区根（无工作区时为文件目录）打开 `Jadeer Run` 集成终端
+- 直接执行 `jadeer run <entry.jde>`
+- 不经过旧诊断桥，不向用户项目树写额外文件
 
 ## 已知限制（最小 LSP v1）
 
+- 首次补全需要等待内置 LSP server 完成启动（Node + `initialize`）。在 `starting`/`restarting` 状态下，按最小 LSP 契约不返回旧本地补全；server `ready` 后补全走 stdio LSP 请求。若仍觉得触发慢，可把 VS Code 的 `editor.quickSuggestionsDelay` 设为 `0` 并确认 `editor.quickSuggestions` 对 `other` 打开；也可用 `Ctrl+Space` 手动触发
 - 仅单文件功能：不跨文件/项目符号索引
 - 无 references / rename / workspaceSymbol / codeAction / semanticTokens
 - 无 LSP formatting（格式化仍本地）

@@ -120,6 +120,14 @@ class FoldingRange {
   }
 }
 
+class CodeLens {
+  constructor(range) {
+    this.range = range;
+    this.command = undefined;
+  }
+  get isResolved() { return !!this.command; }
+}
+
 class TextEdit {
   constructor(range, newText) {
     this.range = range;
@@ -238,6 +246,7 @@ function createMockVscode() {
     definition: [],
     documentSymbol: [],
     folding: [],
+    codeLens: [],
     formatting: [],
     rangeFormatting: []
   };
@@ -246,6 +255,7 @@ function createMockVscode() {
   const diagnosticCollections = [];
   const statusBarItems = [];
   const outputChannels = [];
+  const terminals = [];
   const messages = { info: [], error: [] };
 
   const openEmitter = new EventEmitter();
@@ -308,6 +318,10 @@ function createMockVscode() {
       registered.folding.push({ selector, provider });
       return disposeTracked(new Disposable());
     },
+    registerCodeLensProvider(selector, provider) {
+      registered.codeLens.push({ selector, provider });
+      return disposeTracked(new Disposable());
+    },
     registerDocumentFormattingEditProvider(selector, provider) {
       registered.formatting.push({ selector, provider });
       return disposeTracked(new Disposable());
@@ -341,6 +355,12 @@ function createMockVscode() {
           return defaultValue;
         }
       };
+    },
+    getWorkspaceFolder(uri) {
+      const folders = Array.isArray(workspace.workspaceFolders) ? workspace.workspaceFolders : [];
+      const target = uri && (uri.fsPath || uri.path);
+      if (!target) return undefined;
+      return folders.find((f) => f && f.uri && target.indexOf(f.uri.fsPath) === 0);
     }
   };
 
@@ -381,6 +401,20 @@ function createMockVscode() {
       outputChannels.push(channel);
       return disposeTracked(channel);
     },
+    createTerminal(options) {
+      const terminal = {
+        name: (options && options.name) || 'terminal',
+        options: options || {},
+        shown: false,
+        disposed: false,
+        show() { this.shown = true; },
+        hide() {},
+        sendText(text) { this.sentText = String(text); },
+        dispose() { this.disposed = true; }
+      };
+      terminals.push(terminal);
+      return disposeTracked(terminal);
+    },
     showInformationMessage(message, ...items) {
       messages.info.push({ message, items });
       if (mock.infoChoice && items.indexOf(mock.infoChoice) !== -1) return Promise.resolve(mock.infoChoice);
@@ -417,6 +451,7 @@ function createMockVscode() {
     diagnosticCollections,
     statusBarItems,
     outputChannels,
+    terminals,
     messages,
     disposables,
     configuration: {},
@@ -435,6 +470,7 @@ function createMockVscode() {
     Diagnostic,
     DocumentSymbol,
     FoldingRange,
+    CodeLens,
     TextEdit,
     CompletionItemKind: {
       Text: 0, Method: 1, Function: 2, Constructor: 3, Field: 4, Variable: 5, Class: 6,
@@ -555,5 +591,6 @@ module.exports = {
   Diagnostic,
   DocumentSymbol,
   FoldingRange,
+  CodeLens,
   TextEdit
 };

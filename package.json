@@ -2,12 +2,14 @@
   "name": "jadeer-language",
   "displayName": "Jadeer Language",
   "description": "Jadeer language support: syntax highlighting, snippets, container std.bytes/std.text/std.num APIs, and an embedded minimal LSP server (diagnostics, completion, hover, definition, document symbols, folding) with a lightweight local fallback toolkit and formatting",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "license": "MIT",
   "publisher": "DeerLuuu",
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:jadeer"
+    "onLanguage:jadeer",
+    "workspaceContains:**/*.jde",
+    "onStartupFinished"
   ],
   "engines": {
     "vscode": "^1.80.0"
@@ -131,8 +133,29 @@
       {
         "command": "jadeer.lsp.restart",
         "title": "Jadeer: Restart LSP Server"
+      },
+      {
+        "command": "jadeer.runMain",
+        "title": "Jadeer: Run main",
+        "icon": "$(play)"
       }
-    ]
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "jadeer.runMain",
+          "when": "resourceLangId == jadeer",
+          "group": "navigation@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "jadeer.runMain",
+          "when": "resourceLangId == jadeer",
+          "group": "navigation@1"
+        }
+      ]
+    }
   },
   "repository": {
     "type": "git",

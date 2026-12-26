@@ -341,9 +341,13 @@ test('GC05: aborting the signal kills the child quickly and discards the result'
   try {
     const controller = new AbortController();
     const promise = runCheck({ cliPath: NODE, rootPath: root, timeoutMs: 30000, signal: controller.signal });
-    const started = await waitFor(() => fs.existsSync(pidFile), 3000);
+    const started = await waitFor(() => {
+      if (!fs.existsSync(pidFile)) return false;
+      const text = fs.readFileSync(pidFile, 'utf8').trim();
+      return text !== '' && Number(text) > 0;
+    }, 3000);
     assert.ok(started, 'stub child started');
-    pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
     assert.ok(Number.isInteger(pid) && pid > 0);
     const t0 = Date.now();
     controller.abort();

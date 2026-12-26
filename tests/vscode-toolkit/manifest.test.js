@@ -35,7 +35,7 @@ const SETTINGS = {
   'jadeer.toolkit.enableFormatting': { type: 'boolean', default: true },
   'jadeer.toolkit.maxAnalysisChars': { type: 'number', default: 400000 }
 };
-const COMMANDS = ['jadeer.toolkit.checkNow', 'jadeer.toolkit.showOutput', 'jadeer.toolkit.resetService', 'jadeer.lsp.restart'];
+const COMMANDS = ['jadeer.toolkit.checkNow', 'jadeer.toolkit.showOutput', 'jadeer.toolkit.resetService', 'jadeer.lsp.restart', 'jadeer.runMain'];
 
 test('P01: all four JSON files parse and the language/grammar/snippet wiring points at existing files', () => {
   assert.equal(pkg.contributes.languages.length, 1);
@@ -231,21 +231,24 @@ test('manifest: settings match the frozen table exactly (keys / types / defaults
   }
 });
 
-test('manifest: four commands (three legacy + jadeer.lsp.restart), activation, engines, main and no third-party dependencies', () => {
+test('manifest: five commands (three legacy + lsp.restart + runMain), activation, engines, main and no third-party dependencies', () => {
   const cmds = pkg.contributes.commands;
-  assert.equal(cmds.length, 4);
+  assert.equal(cmds.length, 5);
   assert.deepEqual(cmds.map((c) => c.command), COMMANDS);
   const titles = Object.fromEntries(cmds.map((c) => [c.command, c.title]));
   assert.equal(titles['jadeer.toolkit.checkNow'], 'Jadeer: Check Now');
   assert.equal(titles['jadeer.toolkit.showOutput'], 'Jadeer: Show Toolkit Output');
   assert.equal(titles['jadeer.toolkit.resetService'], 'Jadeer: Reset Toolkit Service');
   assert.equal(titles['jadeer.lsp.restart'], 'Jadeer: Restart LSP Server');
+  assert.equal(titles['jadeer.runMain'], 'Jadeer: Run main');
+  assert.equal(pkg.contributes.menus['editor/title'][0].command, 'jadeer.runMain');
+  assert.equal(pkg.contributes.menus['editor/title'][0].when, 'resourceLangId == jadeer');
 
-  assert.deepEqual(pkg.activationEvents, ['onLanguage:jadeer']);
+  assert.deepEqual(pkg.activationEvents, ['onLanguage:jadeer', 'workspaceContains:**/*.jde', 'onStartupFinished']);
   assert.equal(pkg.engines.vscode, '^1.80.0');
   assert.equal(pkg.main, './extension.js');
-  assert.equal(pkg.publisher, 'jadeer');
-  assert.equal(pkg.version, '0.11.0');
+  assert.equal(pkg.publisher, 'DeerLuuu');
+  assert.equal(pkg.version, '0.12.0');
   assert.equal(pkg.dependencies, undefined, 'no runtime dependencies');
   assert.equal(pkg.devDependencies, undefined, 'no dev dependencies');
   assert.ok(!('dependencies' in pkg));
