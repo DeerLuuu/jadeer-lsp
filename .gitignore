@@ -1,0 +1,8 @@
+node_modules/
+.vscode/
+*.vsix
+*.log
+*.obj
+*.pdb
+__pycache__/
+.DS_Store

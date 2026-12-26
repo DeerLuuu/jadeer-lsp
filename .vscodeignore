@@ -1,0 +1,13 @@
+# The VS Code extension lives in the same repository as the Jadeer compiler
+# and runtime. Package only the extension runtime files, never the compiler,
+# runtime, tests, docs, build products, or benchmark evidence.
+**
+!package.json
+!extension.js
+!language-configuration.json
+!README.md
+!LICENSE
+!src/**
+!lsp/*.js
+!syntaxes/**
+!snippets/**
