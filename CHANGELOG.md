@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0
+
+- Fix `Jadeer: Run main` terminal closing immediately when the program exits: the terminal now runs the default interactive shell and sends the quoted `jadeer run <entry>` command to it, instead of making `jadeer.exe` itself the terminal process. The shell prompt returns and the terminal remains open with output/errors visible.
+
 ## 0.12.0
 
 - Add quick-run for Jadeer entry files: a `▶ Run main` CodeLens above a top-level `func main(...)`, an editor-title/context menu action, and the `Jadeer: Run main` command.

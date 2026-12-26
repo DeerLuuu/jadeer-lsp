@@ -2,7 +2,7 @@
 
 Jadeer 语言的 VS Code 支持：TextMate 高亮、Snippets、最小 LSP（补全 / hover / 同文档跳转 / 文档符号 / 折叠 / 诊断）以及本地安全格式化。
 
-- 当前版本：**0.12.0**
+- 当前版本：**0.13.0**
 - VS Code：**≥ 1.80**
 - 无第三方 npm 依赖，无需 `npm install`，不使用 `vscode-languageclient`
 - LSP server 是内置的零依赖 Node.js stdio 服务器；需要 Node.js ≥ 16.17（扩展默认用 VS Code 的 `process.execPath` + `ELECTRON_RUN_AS_NODE=1` 尝试启动，失败再找 PATH 的 `node`）
@@ -41,13 +41,13 @@ snippets/
 
 ```powershell
 cd S:\jadeer-lsp
-npx --yes @vscode/vsce package --out jadeer-language-0.12.0.vsix
+npx --yes @vscode/vsce package --out jadeer-language-0.13.0.vsix
 ```
 
 本地安装：
 
 ```powershell
-code --install-extension .\jadeer-language-0.12.0.vsix
+code --install-extension .\jadeer-language-0.13.0.vsix
 ```
 
 VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F5 启动 Extension Development Host。
@@ -91,8 +91,8 @@ VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F
 
 - 若当前文件有未保存修改，先保存
 - 使用 `jadeer.toolkit.cliPath` 配置的 CLI
-- 在工作区根（无工作区时为文件目录）打开 `Jadeer Run` 集成终端
-- 直接执行 `jadeer run <entry.jde>`
+- 在工作区根（无工作区时为文件目录）打开 VS Code 默认 shell 的 `Jadeer Run` 集成终端
+- 在该 shell 中执行 `jadeer run <entry.jde>`；运行结束后回到 shell 提示符，**终端保持打开**，输出/错误可继续查看
 - 不经过旧诊断桥，不向用户项目树写额外文件
 
 ## 已知限制（最小 LSP v1）

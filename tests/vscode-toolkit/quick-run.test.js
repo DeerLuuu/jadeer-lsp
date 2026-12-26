@@ -10,6 +10,15 @@ const os = require('os');
 const { createMockVscode } = require('./mock-vscode');
 const { createProviders } = require('../../extension.js');
 
+function expectedRunCommand(cliPath, entryPath) {
+  if (process.platform === 'win32') {
+    const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+    return '& ' + q(cliPath) + ' run ' + q(entryPath);
+  }
+  const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+  return q(cliPath) + ' run ' + q(entryPath);
+}
+
 function setup(configOverrides) {
   const mock = createMockVscode();
   const config = Object.assign({
@@ -88,7 +97,7 @@ test('CodeLens: one "▶ Run main" lens on main line, none without main', () => 
   }
 });
 
-test('jadeer.runMain: saves dirty document and opens terminal with cliPath + run args + cwd', async () => {
+test('jadeer.runMain: saves dirty document and opens a persistent default-shell terminal with the run command', async () => {
   const h = setup();
   try {
     const dir = path.join(os.tmpdir(), 'jadeer-quick-run');
@@ -106,11 +115,11 @@ test('jadeer.runMain: saves dirty document and opens terminal with cliPath + run
     assert.equal(h.mock.terminals.length, 1);
     const term = h.mock.terminals[0];
     assert.equal(term.options.name, 'Jadeer Run');
-    assert.equal(term.options.shellPath, 'C:\\tools\\jadeer.exe');
-    assert.deepEqual(term.options.shellArgs, ['run', entry]);
     assert.equal(term.options.cwd, path.dirname(entry));
+    assert.equal(term.options.shellPath, undefined, 'default interactive shell, not the CLI itself');
+    assert.equal(term.options.shellArgs, undefined);
+    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry));
     assert.equal(term.shown, true);
-    assert.equal(term.sentText, undefined, 'executable + args are launched directly (no shell quoting)');
   } finally {
     h.dispose();
   }
@@ -130,8 +139,8 @@ test('jadeer.runMain: command palette (no URI arg) runs active Jadeer document; 
     assert.equal(h.errors.length, 0);
     assert.equal(h.mock.terminals.length, 1);
     const term = h.mock.terminals[0];
-    assert.deepEqual(term.options.shellArgs, ['run', entry]);
     assert.equal(term.options.cwd, workspaceDir);
+    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry));
   } finally {
     h.dispose();
   }

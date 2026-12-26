@@ -26,7 +26,7 @@ const JADEER_LANGUAGE = 'jadeer';
 const OUTPUT_CHANNEL_NAME = 'Jadeer Toolkit';
 const MAX_RING_LINES = 500;
 const ERROR_MESSAGE_INTERVAL_MS = 60000;
-const LSP_CLIENT_VERSION = '0.12.0';
+const LSP_CLIENT_VERSION = '0.13.0';
 const LSP_MAX_AUTO_RESTARTS = 3;
 
 const DEFAULT_CONFIG = {
@@ -65,6 +65,36 @@ function findMainLineNumber(text) {
     if (/^\s*func\s+main\s*\(/.test(line)) return i;
   }
   return -1;
+}
+
+/** Quote one argument for the shell that will host the Jadeer run terminal. */
+function shellKind(shellPath) {
+  const name = path.basename(String(shellPath || '')).toLowerCase();
+  if (name.indexOf('cmd') !== -1) return 'cmd';
+  if (name.indexOf('powershell') !== -1 || name === 'pwsh' || name === 'pwsh.exe') return 'powershell';
+  if (name) return 'posix';
+  // VS Code's default terminal on Windows is PowerShell; elsewhere use POSIX quoting.
+  return process.platform === 'win32' ? 'powershell' : 'posix';
+}
+
+function shellQuote(value, kind) {
+  const text = String(value === undefined || value === null ? '' : value);
+  if (kind === 'cmd') return '"' + text.replace(/"/g, '""') + '"';
+  if (kind === 'powershell') return "'" + text.replace(/'/g, "''") + "'";
+  return "'" + text.replace(/'/g, "'\\''") + "'";
+}
+
+/**
+ * Build a command for an interactive default-shell terminal. Unlike setting
+ * shellPath=cliPath, the shell remains alive after `jadeer run` exits, so the
+ * Run Main terminal stays open and its output can be inspected.
+ */
+function buildRunShellCommand(cliPath, entryPath, shellPath) {
+  const kind = shellKind(shellPath);
+  const cli = shellQuote(cliPath, kind);
+  const entry = shellQuote(entryPath, kind);
+  if (kind === 'powershell') return '& ' + cli + ' run ' + entry;
+  return cli + ' run ' + entry;
 }
 
 /** LSP CompletionItemKind (standard 1..25) → VS Code enum member name. */
@@ -1040,13 +1070,14 @@ function createProviders(vscode, service, env) {
         return;
       }
       if (lspSettings.enabled) lspLog('info', 'jadeer.runMain: ' + entry);
-      const terminal = vscode.window.createTerminal({
-        name: 'Jadeer Run',
-        cwd,
-        shellPath: cliPath,
-        shellArgs: ['run', entry]
-      });
+      const defaultShell = vscode.env && typeof vscode.env.shell === 'string' ? vscode.env.shell : '';
+      const command = buildRunShellCommand(cliPath, entry, defaultShell);
+      // Use the default interactive shell (not the Jadeer executable itself):
+      // after `jadeer run` exits the shell prompt returns and the terminal
+      // remains open so the output/errors stay visible.
+      const terminal = vscode.window.createTerminal({ name: 'Jadeer Run', cwd });
       if (terminal && typeof terminal.show === 'function') terminal.show(true);
+      if (terminal && typeof terminal.sendText === 'function') terminal.sendText(command, true);
     } catch (err) {
       reportCommandError(err);
     }
