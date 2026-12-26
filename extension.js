@@ -28,7 +28,7 @@ const JADEER_LANGUAGE = 'jadeer';
 const OUTPUT_CHANNEL_NAME = 'Jadeer Toolkit';
 const MAX_RING_LINES = 500;
 const ERROR_MESSAGE_INTERVAL_MS = 60000;
-const LSP_CLIENT_VERSION = '0.14.0';
+const LSP_CLIENT_VERSION = '0.15.0';
 const LSP_MAX_AUTO_RESTARTS = 3;
 
 const DEFAULT_CONFIG = {
@@ -91,7 +91,7 @@ function shellQuote(value, kind) {
  * shellPath=cliPath, the shell remains alive after `jadeer run` exits, so the
  * Run Main terminal stays open and its output can be inspected.
  */
-function buildRunShellCommand(cliPath, entryPath, shellPath, cwd) {
+function buildRunShellCommand(cliPath, entryPath, shellPath, cwd, semaRoot) {
   const kind = shellKind(shellPath);
   const cli = shellQuote(cliPath, kind);
   const entry = shellQuote(entryPath, kind);
@@ -102,8 +102,45 @@ function buildRunShellCommand(cliPath, entryPath, shellPath, cwd) {
     else if (kind === 'cmd') prefix = 'cd /d ' + dir + ' && ';
     else prefix = 'cd ' + dir + ' && ';
   }
-  if (kind === 'powershell') return prefix + '& ' + cli + ' run ' + entry;
-  return prefix + cli + ' run ' + entry;
+  let command = kind === 'powershell' ? prefix + '& ' + cli + ' run ' + entry : prefix + cli + ' run ' + entry;
+  if (semaRoot) command += ' --sema-root ' + shellQuote(semaRoot, kind);
+  return command;
+}
+
+/**
+ * Detect the project mode root for an entry file.
+ *
+ * 1. nearest ancestor with `jadeer.json` — optional `{ "semaRoot": "." }`
+ * 2. nearest ancestor containing `main.jde` (the `jadeer new` convention)
+ * 3. the entry file's own directory
+ */
+function detectProjectRoot(entryPath) {
+  const start = path.dirname(path.resolve(String(entryPath || '')));
+  let dir = start;
+  while (true) {
+    const manifest = path.join(dir, 'jadeer.json');
+    if (fs.existsSync(manifest)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+        const configured = parsed && typeof parsed.semaRoot === 'string' ? parsed.semaRoot : '';
+        if (configured.trim()) return path.resolve(dir, configured.trim());
+        return dir;
+      } catch (_) {
+        return dir; // malformed manifest: still treat its directory as the root
+      }
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  dir = start;
+  while (true) {
+    if (fs.existsSync(path.join(dir, 'main.jde'))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return start;
 }
 
 /**
@@ -1116,7 +1153,8 @@ function createProviders(vscode, service, env) {
       }
       if (lspSettings.enabled) lspLog('info', 'jadeer.runMain: ' + entry);
       const defaultShell = vscode.env && typeof vscode.env.shell === 'string' ? vscode.env.shell : '';
-      const command = buildRunShellCommand(cliPath, entry, defaultShell, cwd);
+      const semaRoot = detectProjectRoot(entry);
+      const command = buildRunShellCommand(cliPath, entry, defaultShell, cwd, semaRoot);
       // Use the default interactive shell (not the Jadeer executable itself):
       // after `jadeer run` exits the shell prompt returns and the terminal
       // remains open so the output/errors stay visible. Reuse the existing
@@ -1276,8 +1314,9 @@ function createProviders(vscode, service, env) {
         return;
       }
       const cwd = quickActionWorkspaceFolder(doc) || path.dirname(entry);
+      const semaRoot = detectProjectRoot(entry);
       const config = readConfig();
-      const result = await runCliProcess(config.cliPath, [kind, entry], cwd);
+      const result = await runCliProcess(config.cliPath, [kind, entry, '--sema-root', semaRoot], cwd);
       if (!result || result.exitCode !== 0 || result.error) {
         const detail = friendlyCliFailure(result);
         showErrorMessage('Jadeer: ' + kind + ' 失败' + (detail ? ': ' + detail : ''));

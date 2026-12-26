@@ -7,16 +7,20 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
 const os = require('os');
+const fs = require('fs');
 const { createMockVscode } = require('./mock-vscode');
 const { createProviders } = require('../../extension.js');
 
-function expectedRunCommand(cliPath, entryPath, cwd) {
+function expectedRunCommand(cliPath, entryPath, cwd, semaRoot) {
+  const suffix = semaRoot ? ' --sema-root ' + (process.platform === 'win32'
+    ? "'" + String(semaRoot).replace(/'/g, "''") + "'"
+    : "'" + String(semaRoot).replace(/'/g, "'\\''") + "'") : '';
   if (process.platform === 'win32') {
     const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
-    return 'Set-Location -LiteralPath ' + q(cwd) + '; & ' + q(cliPath) + ' run ' + q(entryPath);
+    return 'Set-Location -LiteralPath ' + q(cwd) + '; & ' + q(cliPath) + ' run ' + q(entryPath) + suffix;
   }
   const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
-  return 'cd ' + q(cwd) + ' && ' + q(cliPath) + ' run ' + q(entryPath);
+  return 'cd ' + q(cwd) + ' && ' + q(cliPath) + ' run ' + q(entryPath) + suffix;
 }
 
 function setup(configOverrides) {
@@ -118,7 +122,7 @@ test('jadeer.runMain: saves dirty document and opens a persistent default-shell 
     assert.equal(term.options.cwd, path.dirname(entry));
     assert.equal(term.options.shellPath, undefined, 'default interactive shell, not the CLI itself');
     assert.equal(term.options.shellArgs, undefined);
-    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry, path.dirname(entry)));
+    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry, path.dirname(entry), path.dirname(entry)));
     assert.equal(term.shown, true);
   } finally {
     h.dispose();
@@ -140,7 +144,7 @@ test('jadeer.runMain: command palette (no URI arg) runs active Jadeer document; 
     assert.equal(h.mock.terminals.length, 1);
     const term = h.mock.terminals[0];
     assert.equal(term.options.cwd, workspaceDir);
-    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry, workspaceDir));
+    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry, workspaceDir, path.dirname(entry)));
   } finally {
     h.dispose();
   }
@@ -156,7 +160,7 @@ test('jadeer.runMain: reuses one Jadeer Run terminal across runs; creates a new 
     await h.mock.executeCommand('jadeer.runMain', doc1.uri.toString());
     assert.equal(h.mock.terminals.length, 1);
     const first = h.mock.terminals[0];
-    assert.equal(first.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', doc1.uri.fsPath, path.dirname(doc1.uri.fsPath)));
+    assert.equal(first.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', doc1.uri.fsPath, path.dirname(doc1.uri.fsPath), path.dirname(doc1.uri.fsPath)));
 
     const doc2 = h.mock.openDocument({ fsPath: path.join(dir, 'two.jde'), text: 'func main() -> void:\n    print(2)\n' });
     h.mock.setActiveEditor(doc2);
@@ -164,7 +168,7 @@ test('jadeer.runMain: reuses one Jadeer Run terminal across runs; creates a new 
     await h.mock.executeCommand('jadeer.runMain', doc2.uri.toString());
     assert.equal(h.mock.terminals.length, 1, 'existing Jadeer Run terminal is reused');
     assert.equal(h.mock.terminals[0], first);
-    assert.equal(first.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', doc2.uri.fsPath, path.dirname(doc2.uri.fsPath)));
+    assert.equal(first.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', doc2.uri.fsPath, path.dirname(doc2.uri.fsPath), path.dirname(doc2.uri.fsPath)));
 
     first.exitStatus = { code: 0 };
     await h.mock.executeCommand('jadeer.runMain', doc2.uri.toString());
@@ -172,6 +176,28 @@ test('jadeer.runMain: reuses one Jadeer Run terminal across runs; creates a new 
     assert.notEqual(h.mock.terminals[1], first);
   } finally {
     h.dispose();
+  }
+});
+
+test('jadeer.runMain: jadeer.json semaRoot selects project mode root automatically', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jadeer-project-root-'));
+  const h = setup();
+  try {
+    const srcDir = path.join(root, 'app', 'src');
+    fs.mkdirSync(srcDir, { recursive: true });
+    fs.writeFileSync(path.join(root, 'jadeer.json'), JSON.stringify({ semaRoot: 'app' }), 'utf8');
+    const entry = path.join(srcDir, 'main.jde');
+    fs.writeFileSync(entry, 'func main() -> void:\n    print(1)\n', 'utf8');
+    const doc = h.mock.openDocument({ fsPath: entry, text: 'func main() -> void:\n    print(1)\n' });
+    h.mock.setActiveEditor(doc);
+    doc.isDirty = false;
+    await h.mock.executeCommand('jadeer.runMain', doc.uri.toString());
+    assert.equal(h.mock.terminals.length, 1);
+    const term = h.mock.terminals[0];
+    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry, srcDir, path.join(root, 'app')));
+  } finally {
+    h.dispose();
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

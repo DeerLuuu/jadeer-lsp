@@ -254,7 +254,7 @@ test('manifest: nine commands (legacy + LSP + quick run/new/init/build/check), a
   assert.equal(pkg.engines.vscode, '^1.80.0');
   assert.equal(pkg.main, './extension.js');
   assert.equal(pkg.publisher, 'DeerLuuu');
-  assert.equal(pkg.version, '0.14.0');
+  assert.equal(pkg.version, '0.15.0');
   assert.equal(pkg.dependencies, undefined, 'no runtime dependencies');
   assert.equal(pkg.devDependencies, undefined, 'no dev dependencies');
   assert.ok(!('dependencies' in pkg));

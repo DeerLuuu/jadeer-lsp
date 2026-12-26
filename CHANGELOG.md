@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0
+
+- Automatically pass project-mode `--sema-root <root>` for `Run main`, `Build Main` and `Check Main`.
+- Project root detection: nearest `jadeer.json` (`semaRoot`, resolved relative to the manifest; default manifest directory) → nearest ancestor containing `main.jde` → entry directory.
+- Add optional `jadeer.json` project configuration support for custom source roots; no CLI flag needs to be typed in the VS Code terminal.
+
 ## 0.14.0
 
 - Add quick CLI actions: `Jadeer: New Project` (`jadeer new <path>` with path prompt), `Jadeer: Init Project` (`jadeer init <dir>`), `Jadeer: Build Main` and `Jadeer: Check Main` (save dirty buffer, then run the configured CLI on the active `.jde` file).

@@ -2,7 +2,7 @@
 
 Jadeer 语言的 VS Code 支持：TextMate 高亮、Snippets、最小 LSP（补全 / hover / 同文档跳转 / 文档符号 / 折叠 / 诊断）以及本地安全格式化。
 
-- 当前版本：**0.14.0**
+- 当前版本：**0.15.0**
 - VS Code：**≥ 1.80**
 - 无第三方 npm 依赖，无需 `npm install`，不使用 `vscode-languageclient`
 - LSP server 是内置的零依赖 Node.js stdio 服务器；需要 Node.js ≥ 16.17（扩展默认用 VS Code 的 `process.execPath` + `ELECTRON_RUN_AS_NODE=1` 尝试启动，失败再找 PATH 的 `node`）
@@ -41,13 +41,13 @@ snippets/
 
 ```powershell
 cd S:\jadeer-lsp
-npx --yes @vscode/vsce package --out jadeer-language-0.14.0.vsix
+npx --yes @vscode/vsce package --out jadeer-language-0.15.0.vsix
 ```
 
 本地安装：
 
 ```powershell
-code --install-extension .\jadeer-language-0.14.0.vsix
+code --install-extension .\jadeer-language-0.15.0.vsix
 ```
 
 VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F5 启动 Extension Development Host。
@@ -100,6 +100,28 @@ VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F
 - 在工作区根（无工作区时为文件目录）打开 VS Code 默认 shell 的 `Jadeer Run` 集成终端
 - 在该 shell 中执行 `jadeer run <entry.jde>`；运行结束后回到 shell 提示符，**终端保持打开**，输出/错误可继续查看
 - 复用已有的 `Jadeer Run` 终端：终端仍存活时不会重复创建；只有终端被关闭或进程退出后才新建。每次运行会先切换到当前工作区目录
+- 自动项目模式：`Run main` / `Build Main` / `Check Main` 会检测项目根并自动附带 `--sema-root <root>`，无需手动输入。检测顺序：
+  1. 从入口文件目录向上查找 `jadeer.json`；若其中有 `"semaRoot": "..."`，相对该文件目录解析；否则使用该目录
+  2. 最近的包含 `main.jde` 的祖先目录（`jadeer new` 约定）
+  3. 入口文件所在目录
+
+可选项目配置 `jadeer.json`（放在项目根目录）：
+
+```json
+{
+  "semaRoot": "."
+}
+```
+
+例如入口在 `app/src/main.jde`、模块根在 `app/` 时，可在根目录放：
+
+```json
+{
+  "semaRoot": "app"
+}
+```
+
+之后插件会执行类似：`jadeer run app/src/main.jde --sema-root app`。
 - 不经过旧诊断桥，不向用户项目树写额外文件
 
 ## 已知限制（最小 LSP v1）
