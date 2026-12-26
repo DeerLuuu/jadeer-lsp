@@ -10,13 +10,13 @@ const os = require('os');
 const { createMockVscode } = require('./mock-vscode');
 const { createProviders } = require('../../extension.js');
 
-function expectedRunCommand(cliPath, entryPath) {
+function expectedRunCommand(cliPath, entryPath, cwd) {
   if (process.platform === 'win32') {
     const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
-    return '& ' + q(cliPath) + ' run ' + q(entryPath);
+    return 'Set-Location -LiteralPath ' + q(cwd) + '; & ' + q(cliPath) + ' run ' + q(entryPath);
   }
   const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
-  return q(cliPath) + ' run ' + q(entryPath);
+  return 'cd ' + q(cwd) + ' && ' + q(cliPath) + ' run ' + q(entryPath);
 }
 
 function setup(configOverrides) {
@@ -118,7 +118,7 @@ test('jadeer.runMain: saves dirty document and opens a persistent default-shell 
     assert.equal(term.options.cwd, path.dirname(entry));
     assert.equal(term.options.shellPath, undefined, 'default interactive shell, not the CLI itself');
     assert.equal(term.options.shellArgs, undefined);
-    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry));
+    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry, path.dirname(entry)));
     assert.equal(term.shown, true);
   } finally {
     h.dispose();
@@ -140,7 +140,36 @@ test('jadeer.runMain: command palette (no URI arg) runs active Jadeer document; 
     assert.equal(h.mock.terminals.length, 1);
     const term = h.mock.terminals[0];
     assert.equal(term.options.cwd, workspaceDir);
-    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry));
+    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry, workspaceDir));
+  } finally {
+    h.dispose();
+  }
+});
+
+test('jadeer.runMain: reuses one Jadeer Run terminal across runs; creates a new one after exit', async () => {
+  const h = setup();
+  try {
+    const dir = path.join(os.tmpdir(), 'jadeer-quick-run-reuse');
+    const doc1 = h.mock.openDocument({ fsPath: path.join(dir, 'one.jde'), text: 'func main() -> void:\n    print(1)\n' });
+    h.mock.setActiveEditor(doc1);
+    doc1.isDirty = false;
+    await h.mock.executeCommand('jadeer.runMain', doc1.uri.toString());
+    assert.equal(h.mock.terminals.length, 1);
+    const first = h.mock.terminals[0];
+    assert.equal(first.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', doc1.uri.fsPath, path.dirname(doc1.uri.fsPath)));
+
+    const doc2 = h.mock.openDocument({ fsPath: path.join(dir, 'two.jde'), text: 'func main() -> void:\n    print(2)\n' });
+    h.mock.setActiveEditor(doc2);
+    doc2.isDirty = false;
+    await h.mock.executeCommand('jadeer.runMain', doc2.uri.toString());
+    assert.equal(h.mock.terminals.length, 1, 'existing Jadeer Run terminal is reused');
+    assert.equal(h.mock.terminals[0], first);
+    assert.equal(first.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', doc2.uri.fsPath, path.dirname(doc2.uri.fsPath)));
+
+    first.exitStatus = { code: 0 };
+    await h.mock.executeCommand('jadeer.runMain', doc2.uri.toString());
+    assert.equal(h.mock.terminals.length, 2, 'a terminal whose process exited is replaced');
+    assert.notEqual(h.mock.terminals[1], first);
   } finally {
     h.dispose();
   }

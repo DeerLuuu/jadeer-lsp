@@ -3,6 +3,7 @@
 ## 0.13.0
 
 - Fix `Jadeer: Run main` terminal closing immediately when the program exits: the terminal now runs the default interactive shell and sends the quoted `jadeer run <entry>` command to it, instead of making `jadeer.exe` itself the terminal process. The shell prompt returns and the terminal remains open with output/errors visible.
+- Reuse the existing live `Jadeer Run` terminal for subsequent runs (no duplicate terminal per run); create a new one only after the terminal is closed or its process has exited. Each run first changes to the current workspace/file directory.
 
 ## 0.12.0
 

@@ -89,12 +89,19 @@ function shellQuote(value, kind) {
  * shellPath=cliPath, the shell remains alive after `jadeer run` exits, so the
  * Run Main terminal stays open and its output can be inspected.
  */
-function buildRunShellCommand(cliPath, entryPath, shellPath) {
+function buildRunShellCommand(cliPath, entryPath, shellPath, cwd) {
   const kind = shellKind(shellPath);
   const cli = shellQuote(cliPath, kind);
   const entry = shellQuote(entryPath, kind);
-  if (kind === 'powershell') return '& ' + cli + ' run ' + entry;
-  return cli + ' run ' + entry;
+  let prefix = '';
+  if (cwd) {
+    const dir = shellQuote(cwd, kind);
+    if (kind === 'powershell') prefix = 'Set-Location -LiteralPath ' + dir + '; ';
+    else if (kind === 'cmd') prefix = 'cd /d ' + dir + ' && ';
+    else prefix = 'cd ' + dir + ' && ';
+  }
+  if (kind === 'powershell') return prefix + '& ' + cli + ' run ' + entry;
+  return prefix + cli + ' run ' + entry;
 }
 
 /** LSP CompletionItemKind (standard 1..25) → VS Code enum member name. */
@@ -369,6 +376,8 @@ function createProviders(vscode, service, env) {
   const latestRunId = new Map(); // uri → runId
   let runSeq = 0;
   let disposed = false;
+  let runTerminal = null; // reusable "Jadeer Run" terminal
+  let runTerminalCloseListener = null;
   let diagnosticCollection = null;
   let toolMissingNotified = false;
   let lastErrorMessageAt = 0;
@@ -1071,11 +1080,26 @@ function createProviders(vscode, service, env) {
       }
       if (lspSettings.enabled) lspLog('info', 'jadeer.runMain: ' + entry);
       const defaultShell = vscode.env && typeof vscode.env.shell === 'string' ? vscode.env.shell : '';
-      const command = buildRunShellCommand(cliPath, entry, defaultShell);
+      const command = buildRunShellCommand(cliPath, entry, defaultShell, cwd);
       // Use the default interactive shell (not the Jadeer executable itself):
       // after `jadeer run` exits the shell prompt returns and the terminal
-      // remains open so the output/errors stay visible.
-      const terminal = vscode.window.createTerminal({ name: 'Jadeer Run', cwd });
+      // remains open so the output/errors stay visible. Reuse the existing
+      // "Jadeer Run" terminal while that shell is still alive.
+      if (runTerminal && runTerminal.exitStatus !== undefined) runTerminal = null;
+      if (!runTerminal) {
+        runTerminal = vscode.window.createTerminal({ name: 'Jadeer Run', cwd });
+        if (vscode.window && typeof vscode.window.onDidCloseTerminal === 'function') {
+          try {
+            runTerminalCloseListener = vscode.window.onDidCloseTerminal((closed) => {
+              if (closed === runTerminal) runTerminal = null;
+            });
+            if (runTerminalCloseListener) subscriptions.push(runTerminalCloseListener);
+          } catch (err) {
+            logError('register run terminal close listener', err);
+          }
+        }
+      }
+      const terminal = runTerminal;
       if (terminal && typeof terminal.show === 'function') terminal.show(true);
       if (terminal && typeof terminal.sendText === 'function') terminal.sendText(command, true);
     } catch (err) {

@@ -93,6 +93,7 @@ VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F
 - 使用 `jadeer.toolkit.cliPath` 配置的 CLI
 - 在工作区根（无工作区时为文件目录）打开 VS Code 默认 shell 的 `Jadeer Run` 集成终端
 - 在该 shell 中执行 `jadeer run <entry.jde>`；运行结束后回到 shell 提示符，**终端保持打开**，输出/错误可继续查看
+- 复用已有的 `Jadeer Run` 终端：终端仍存活时不会重复创建；只有终端被关闭或进程退出后才新建。每次运行会先切换到当前工作区目录
 - 不经过旧诊断桥，不向用户项目树写额外文件
 
 ## 已知限制（最小 LSP v1）
