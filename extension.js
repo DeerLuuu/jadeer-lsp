@@ -21,12 +21,14 @@
 
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const childProcess = require('child_process');
 
 const JADEER_LANGUAGE = 'jadeer';
 const OUTPUT_CHANNEL_NAME = 'Jadeer Toolkit';
 const MAX_RING_LINES = 500;
 const ERROR_MESSAGE_INTERVAL_MS = 60000;
-const LSP_CLIENT_VERSION = '0.13.0';
+const LSP_CLIENT_VERSION = '0.14.0';
 const LSP_MAX_AUTO_RESTARTS = 3;
 
 const DEFAULT_CONFIG = {
@@ -102,6 +104,40 @@ function buildRunShellCommand(cliPath, entryPath, shellPath, cwd) {
   }
   if (kind === 'powershell') return prefix + '& ' + cli + ' run ' + entry;
   return prefix + cli + ' run ' + entry;
+}
+
+/**
+ * Run a quick CLI action (new/init/build/check) without a shell, capturing
+ * output so the extension can report success/failure and open created files.
+ */
+function runCliProcess(cliPath, args, cwd) {
+  return new Promise((resolve) => {
+    let child;
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+    try {
+      child = childProcess.spawn(cliPath, args, {
+        cwd,
+        windowsHide: true,
+        shell: false
+      });
+    } catch (err) {
+      finish({ exitCode: null, stdout: '', stderr: '', error: err });
+      return;
+    }
+    try {
+      if (child.stdout) child.stdout.on('data', (chunk) => { stdout += String(chunk); if (stdout.length > 200000) stdout = stdout.slice(-200000); });
+      if (child.stderr) child.stderr.on('data', (chunk) => { stderr += String(chunk); if (stderr.length > 200000) stderr = stderr.slice(-200000); });
+    } catch (_) { /* ignore stream setup errors */ }
+    child.on('error', (err) => finish({ exitCode: null, stdout, stderr, error: err }));
+    child.on('close', (code) => finish({ exitCode: code, stdout, stderr, error: null }));
+  });
 }
 
 /** LSP CompletionItemKind (standard 1..25) → VS Code enum member name. */
@@ -1102,6 +1138,154 @@ function createProviders(vscode, service, env) {
       const terminal = runTerminal;
       if (terminal && typeof terminal.show === 'function') terminal.show(true);
       if (terminal && typeof terminal.sendText === 'function') terminal.sendText(command, true);
+    } catch (err) {
+      reportCommandError(err);
+    }
+  }
+
+  function quickActionDocument(uriArg) {
+    const docs = vscode.workspace && Array.isArray(vscode.workspace.textDocuments) ? vscode.workspace.textDocuments : [];
+    let doc = null;
+    if (typeof uriArg === 'string') {
+      doc = docs.find((d) => { try { return docKey(d) === uriArg; } catch (_) { return false; } }) || null;
+    } else if (uriArg && typeof uriArg === 'object') {
+      doc = docs.find((d) => { try { return d.uri && docKey(d) === String(uriArg); } catch (_) { return false; } }) || null;
+    }
+    if (!doc && vscode.window && vscode.window.activeTextEditor) doc = vscode.window.activeTextEditor.document || null;
+    return doc;
+  }
+
+  function quickActionWorkspaceFolder(doc) {
+    try {
+      if (vscode.workspace && Array.isArray(vscode.workspace.workspaceFolders) && vscode.workspace.workspaceFolders.length > 0) {
+        if (doc && doc.uri && typeof vscode.workspace.getWorkspaceFolder === 'function') {
+          const own = vscode.workspace.getWorkspaceFolder(doc.uri);
+          if (own && own.uri && own.uri.fsPath) return own.uri.fsPath;
+        }
+        const first = vscode.workspace.workspaceFolders[0];
+        if (first && first.uri && first.uri.fsPath) return first.uri.fsPath;
+      }
+    } catch (_) { /* ignore */ }
+    return '';
+  }
+
+  function quickActionInput(options) {
+    try {
+      if (vscode.window && typeof vscode.window.showInputBox === 'function') return vscode.window.showInputBox(options);
+    } catch (_) { /* ignore */ }
+    return Promise.resolve(undefined);
+  }
+
+  function quickActionInfo(message, ...items) {
+    try {
+      return vscode.window && typeof vscode.window.showInformationMessage === 'function'
+        ? vscode.window.showInformationMessage(message, ...items)
+        : undefined;
+    } catch (err) { logError('showInformationMessage', err); }
+    return undefined;
+  }
+
+  function quickActionOpenFile(filePath) {
+    try {
+      if (vscode.Uri && typeof vscode.Uri.file === 'function' && vscode.commands && typeof vscode.commands.executeCommand === 'function') {
+        vscode.commands.executeCommand('vscode.open', vscode.Uri.file(filePath));
+      }
+    } catch (err) { logError('openFile', err); }
+  }
+
+  function friendlyCliFailure(result) {
+    if (result && result.error) return String(result.error.message || result.error);
+    const combined = ((result && result.stderr) || '') + ((result && result.stdout) || '');
+    const lines = combined.trim().split(/\r?\n/).filter((line) => line.trim() !== '');
+    return lines.slice(-10).join('\n');
+  }
+
+  async function commandNewProject() {
+    try {
+      const base = quickActionWorkspaceFolder(null) || os.homedir();
+      const answer = await quickActionInput({
+        prompt: '新 Jadeer 项目目录（相对路径基于当前工作区，或输入绝对路径）',
+        placeHolder: '例如 my-jadeer-app',
+        value: path.join(base, 'jadeer-app')
+      });
+      if (!answer || !String(answer).trim()) return;
+      const target = path.resolve(base, String(answer).trim());
+      const config = readConfig();
+      const result = await runCliProcess(config.cliPath, ['new', target], base);
+      if (!result || result.exitCode !== 0 || result.error) {
+        const detail = friendlyCliFailure(result);
+        showErrorMessage('Jadeer: new 失败' + (detail ? ': ' + detail : ''));
+        return;
+      }
+      const entry = path.join(target, 'main.jde');
+      const choice = await quickActionInfo('Jadeer: 项目已创建 — ' + target, '打开 main.jde');
+      if (choice === '打开 main.jde') quickActionOpenFile(entry);
+    } catch (err) {
+      reportCommandError(err);
+    }
+  }
+
+  async function commandInitProject() {
+    try {
+      const doc = quickActionDocument(undefined);
+      const active = doc && isJadeerDoc(doc) && doc.uri && doc.uri.fsPath ? path.dirname(doc.uri.fsPath) : '';
+      let target = quickActionWorkspaceFolder(doc) || active;
+      if (!target) {
+        const answer = await quickActionInput({
+          prompt: '要执行 jadeer init 的目录路径',
+          value: path.join(os.homedir(), 'jadeer-app')
+        });
+        if (!answer || !String(answer).trim()) return;
+        target = path.resolve(String(answer).trim());
+      }
+      const config = readConfig();
+      const result = await runCliProcess(config.cliPath, ['init', target], target);
+      if (!result || result.exitCode !== 0 || result.error) {
+        const detail = friendlyCliFailure(result);
+        showErrorMessage('Jadeer: init 失败' + (detail ? ': ' + detail : ''));
+        return;
+      }
+      const choice = await quickActionInfo('Jadeer: 项目已初始化 — ' + target, '打开 main.jde');
+      if (choice === '打开 main.jde') quickActionOpenFile(path.join(target, 'main.jde'));
+    } catch (err) {
+      reportCommandError(err);
+    }
+  }
+
+  async function commandJadeerCli(kind, uriArg) {
+    try {
+      const doc = quickActionDocument(uriArg);
+      if (!doc) {
+        showErrorMessage('Jadeer: 请先打开一个 .jde 文件');
+        return;
+      }
+      if (!isJadeerDoc(doc)) {
+        showErrorMessage('Jadeer: 只能对 Jadeer (.jde) 文件执行 ' + kind);
+        return;
+      }
+      if (doc.isDirty && typeof doc.save === 'function') {
+        const saved = await doc.save();
+        if (saved === false) {
+          showErrorMessage('Jadeer: 保存当前文件失败，已取消 ' + kind);
+          return;
+        }
+      }
+      const entry = doc.uri && doc.uri.fsPath ? doc.uri.fsPath : (doc.fileName || '');
+      if (doc.isUntitled || !entry) {
+        showErrorMessage('Jadeer: 请先保存 .jde 文件再执行 ' + kind);
+        return;
+      }
+      const cwd = quickActionWorkspaceFolder(doc) || path.dirname(entry);
+      const config = readConfig();
+      const result = await runCliProcess(config.cliPath, [kind, entry], cwd);
+      if (!result || result.exitCode !== 0 || result.error) {
+        const detail = friendlyCliFailure(result);
+        showErrorMessage('Jadeer: ' + kind + ' 失败' + (detail ? ': ' + detail : ''));
+        log('error', '[jadeer ' + kind + '] exit=' + (result && result.exitCode) + '\n' + ((result && (result.stdout || '') + (result.stderr || '')) || ''));
+        return;
+      }
+      log('info', '[jadeer ' + kind + '] ok: ' + entry);
+      quickActionInfo('Jadeer: ' + kind + ' 完成 — ' + entry);
     } catch (err) {
       reportCommandError(err);
     }
@@ -2290,6 +2474,10 @@ function createProviders(vscode, service, env) {
   registerCommand('jadeer.toolkit.resetService', commandResetService);
   registerCommand('jadeer.lsp.restart', commandLspRestart);
   registerCommand('jadeer.runMain', commandRunMain);
+  registerCommand('jadeer.newProject', commandNewProject);
+  registerCommand('jadeer.initProject', commandInitProject);
+  registerCommand('jadeer.buildMain', (uriArg) => commandJadeerCli('build', uriArg));
+  registerCommand('jadeer.checkMain', (uriArg) => commandJadeerCli('check', uriArg));
 
   registerListener(vscode.workspace, 'onDidOpenTextDocument', handleOpen);
   registerListener(vscode.workspace, 'onDidChangeTextDocument', handleChange);

@@ -83,7 +83,7 @@ test('activate/deactivate (mocked vscode): reads jadeer.lsp.* via getConfigurati
       assert.equal(mock.diagnosticCollections.length, 1, 'LSP mode creates the jadeer collection eagerly');
       assert.equal(mock.diagnosticCollections[0].name, 'jadeer');
       assert.deepEqual(Array.from(mock.registeredCommands.keys()).sort(),
-        ['jadeer.lsp.restart', 'jadeer.runMain', 'jadeer.toolkit.checkNow', 'jadeer.toolkit.resetService', 'jadeer.toolkit.showOutput']);
+        ['jadeer.buildMain', 'jadeer.checkMain', 'jadeer.initProject', 'jadeer.lsp.restart', 'jadeer.newProject', 'jadeer.runMain', 'jadeer.toolkit.checkNow', 'jadeer.toolkit.resetService', 'jadeer.toolkit.showOutput']);
       for (const d of context.subscriptions) assert.equal(typeof d.dispose, 'function');
       assert.ok(context.subscriptions.length > 10);
 

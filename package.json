@@ -2,7 +2,7 @@
   "name": "jadeer-language",
   "displayName": "Jadeer Language",
   "description": "Jadeer language support: syntax highlighting, snippets, container std.bytes/std.text/std.num APIs, and an embedded minimal LSP server (diagnostics, completion, hover, definition, document symbols, folding) with a lightweight local fallback toolkit and formatting",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "license": "MIT",
   "publisher": "DeerLuuu",
   "main": "./extension.js",
@@ -138,6 +138,24 @@
         "command": "jadeer.runMain",
         "title": "Jadeer: Run main",
         "icon": "$(play)"
+      },
+      {
+        "command": "jadeer.newProject",
+        "title": "Jadeer: New Project"
+      },
+      {
+        "command": "jadeer.initProject",
+        "title": "Jadeer: Init Project"
+      },
+      {
+        "command": "jadeer.buildMain",
+        "title": "Jadeer: Build Main",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "jadeer.checkMain",
+        "title": "Jadeer: Check Main",
+        "icon": "$(check)"
       }
     ],
     "menus": {
@@ -146,6 +164,16 @@
           "command": "jadeer.runMain",
           "when": "resourceLangId == jadeer",
           "group": "navigation@1"
+        },
+        {
+          "command": "jadeer.buildMain",
+          "when": "resourceLangId == jadeer",
+          "group": "navigation@2"
+        },
+        {
+          "command": "jadeer.checkMain",
+          "when": "resourceLangId == jadeer",
+          "group": "navigation@3"
         }
       ],
       "editor/context": [

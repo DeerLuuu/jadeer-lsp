@@ -2,7 +2,7 @@
 
 Jadeer 语言的 VS Code 支持：TextMate 高亮、Snippets、最小 LSP（补全 / hover / 同文档跳转 / 文档符号 / 折叠 / 诊断）以及本地安全格式化。
 
-- 当前版本：**0.13.0**
+- 当前版本：**0.14.0**
 - VS Code：**≥ 1.80**
 - 无第三方 npm 依赖，无需 `npm install`，不使用 `vscode-languageclient`
 - LSP server 是内置的零依赖 Node.js stdio 服务器；需要 Node.js ≥ 16.17（扩展默认用 VS Code 的 `process.execPath` + `ELECTRON_RUN_AS_NODE=1` 尝试启动，失败再找 PATH 的 `node`）
@@ -41,13 +41,13 @@ snippets/
 
 ```powershell
 cd S:\jadeer-lsp
-npx --yes @vscode/vsce package --out jadeer-language-0.13.0.vsix
+npx --yes @vscode/vsce package --out jadeer-language-0.14.0.vsix
 ```
 
 本地安装：
 
 ```powershell
-code --install-extension .\jadeer-language-0.13.0.vsix
+code --install-extension .\jadeer-language-0.14.0.vsix
 ```
 
 VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F5 启动 Extension Development Host。
@@ -86,6 +86,12 @@ VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F
 - `Jadeer: Reset Toolkit Service`
 - `Jadeer: Restart LSP Server`
 - `Jadeer: Run main`（也可点击 `func main` 上方的 `▶ Run main` CodeLens，或使用编辑器标题栏/右键菜单）
+- `Jadeer: New Project` — 输入新项目目录路径，执行 `jadeer new <path>`，成功后可直接打开 `main.jde`
+- `Jadeer: Init Project` — 在当前工作区目录执行 `jadeer init <dir>`（无工作区时询问目录），成功后可直接打开 `main.jde`
+- `Jadeer: Build Main` — 保存当前 `.jde` 文件并执行 `jadeer build <entry>`（编辑器标题栏也有按钮）
+- `Jadeer: Check Main` — 保存当前 `.jde` 文件并执行 `jadeer check <entry>`（编辑器标题栏也有按钮）
+
+`new` / `init` / `build` / `check` 直接以子进程调用 `jadeer.toolkit.cliPath`，不经过 shell；成功/失败和 CLI 错误输出会以 VS Code 通知显示，不会创建多余终端。`build` 默认在入口文件旁生成同名 `.jbc`（以 CLI 行为为准）。
 
 快速运行会：
 

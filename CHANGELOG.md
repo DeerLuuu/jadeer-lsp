@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+
+- Add quick CLI actions: `Jadeer: New Project` (`jadeer new <path>` with path prompt), `Jadeer: Init Project` (`jadeer init <dir>`), `Jadeer: Build Main` and `Jadeer: Check Main` (save dirty buffer, then run the configured CLI on the active `.jde` file).
+- `new`/`init` report success/failure from the CLI exit code and offer to open the created/initialized `main.jde`; `build`/`check` show CLI failure details.
+- Add Build Main / Check Main buttons to the editor title action group.
+
 ## 0.13.0
 
 - Fix `Jadeer: Run main` terminal closing immediately when the program exits: the terminal now runs the default interactive shell and sends the quoted `jadeer run <entry>` command to it, instead of making `jadeer.exe` itself the terminal process. The shell prompt returns and the terminal remains open with output/errors visible.

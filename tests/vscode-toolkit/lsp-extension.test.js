@@ -60,7 +60,7 @@ test('E01–E06 real server: registration, ready state and completion/hover/defi
     for (const kind of ['hover', 'definition', 'documentSymbol', 'folding', 'formatting', 'rangeFormatting']) {
       assert.equal(reg[kind].length, 1, 'exactly one registered ' + kind + ' provider');
     }
-    for (const name of ['jadeer.toolkit.checkNow', 'jadeer.toolkit.showOutput', 'jadeer.toolkit.resetService', 'jadeer.lsp.restart', 'jadeer.runMain']) {
+    for (const name of ['jadeer.toolkit.checkNow', 'jadeer.toolkit.showOutput', 'jadeer.toolkit.resetService', 'jadeer.lsp.restart', 'jadeer.runMain', 'jadeer.newProject', 'jadeer.initProject', 'jadeer.buildMain', 'jadeer.checkMain']) {
       assert.equal(typeof mock.registeredCommands.get(name), 'function', 'command registered: ' + name);
     }
     assert.equal(mock.diagnosticCollections.length, 1, 'the single jadeer collection exists');

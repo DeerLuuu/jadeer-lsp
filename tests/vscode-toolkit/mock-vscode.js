@@ -256,6 +256,7 @@ function createMockVscode() {
   const statusBarItems = [];
   const outputChannels = [];
   const terminals = [];
+  const inputBoxCalls = [];
   const messages = { info: [], error: [] };
 
   const openEmitter = new EventEmitter();
@@ -423,6 +424,10 @@ function createMockVscode() {
     showErrorMessage(message) {
       messages.error.push({ message });
       return Promise.resolve(undefined);
+    },
+    showInputBox(options) {
+      inputBoxCalls.push(options || {});
+      return Promise.resolve(mock.inputBoxValue);
     }
   };
 
@@ -452,6 +457,8 @@ function createMockVscode() {
     statusBarItems,
     outputChannels,
     terminals,
+    inputBoxCalls,
+    inputBoxValue: undefined,
     messages,
     disposables,
     configuration: {},

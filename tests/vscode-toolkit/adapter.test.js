@@ -958,8 +958,8 @@ test('activate() assembles the toolkit from vscode config; a missing core fails 
     // t4: the frozen manifest adds `jadeer.lsp.restart` (registered, but a
     // no-op logger while jadeer.lsp.enabled=false); all three legacy commands
     // remain registered.
-    assert.equal(mock.registeredCommands.size, 5);
-    for (const name of ['jadeer.toolkit.checkNow', 'jadeer.toolkit.showOutput', 'jadeer.toolkit.resetService', 'jadeer.lsp.restart', 'jadeer.runMain']) {
+    assert.equal(mock.registeredCommands.size, 9);
+    for (const name of ['jadeer.toolkit.checkNow', 'jadeer.toolkit.showOutput', 'jadeer.toolkit.resetService', 'jadeer.lsp.restart', 'jadeer.runMain', 'jadeer.newProject', 'jadeer.initProject', 'jadeer.buildMain', 'jadeer.checkMain']) {
       assert.equal(typeof mock.registeredCommands.get(name), 'function', 'command registered: ' + name);
     }
     // output ring: keep logging through the output channel; no crash
