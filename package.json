@@ -4,7 +4,7 @@
   "description": "Jadeer language support: syntax highlighting, snippets, container std.bytes/std.text/std.num APIs, and an embedded minimal LSP server (diagnostics, completion, hover, definition, document symbols, folding) with a lightweight local fallback toolkit and formatting",
   "version": "0.11.0",
   "license": "MIT",
-  "publisher": "jadeer",
+  "publisher": "DeerLuuu",
   "main": "./extension.js",
   "activationEvents": [
     "onLanguage:jadeer"
