@@ -2,7 +2,7 @@
 
 Jadeer 语言的 VS Code 支持：TextMate 高亮、Snippets、最小 LSP（补全 / hover / 同文档跳转 / 文档符号 / 折叠 / 诊断）以及本地安全格式化。
 
-- 当前版本：**0.17.0**
+- 当前版本：**0.18.0**
 - VS Code：**≥ 1.80**
 - 无第三方 npm 依赖，无需 `npm install`，不使用 `vscode-languageclient`
 - LSP server 是内置的零依赖 Node.js stdio 服务器；需要 Node.js ≥ 16.17（扩展默认用 VS Code 的 `process.execPath` + `ELECTRON_RUN_AS_NODE=1` 尝试启动，失败再找 PATH 的 `node`）
@@ -17,6 +17,7 @@ Jadeer 语言的 VS Code 支持：TextMate 高亮、Snippets、最小 LSP（补�
 | Hover | Markdown 说明与 token 范围（UTF-16） |
 | 跳转定义 | 最小 LSP v1：**同文档**声明跳转 |
 | 文档符号 | 类/枚举容器与成员层级；已保存的清单项目文件优先使用 `jadeer symbols` JSON，未保存/失败时回退本地分析 |
+| 自动导入 | 调用未导入的 std API 时，编译器 `UndefinedName` 诊断提供 `Import <name> from std.<module>` 快速修复，自动插入或追加 `from std.<module> import <name>` |
 | 折叠 | 缩进块、注释块、三引号字符串、import 组 |
 | 诊断 | 统一 native `jadeer check <entry> [--sema-root <root>] --json`，只读 stdout；脏缓冲在临时影子工作区检查，不写用户项目树 |
 | 格式化 | 仍由本地旧 provider 提供（仅安全空白处理） |
@@ -41,13 +42,13 @@ snippets/
 
 ```powershell
 cd S:\jadeer-lsp
-npx --yes @vscode/vsce package --out jadeer-language-0.17.0.vsix
+npx --yes @vscode/vsce package --out jadeer-language-0.18.0.vsix
 ```
 
 本地安装：
 
 ```powershell
-code --install-extension .\jadeer-language-0.17.0.vsix
+code --install-extension .\jadeer-language-0.18.0.vsix
 ```
 
 VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F5 启动 Extension Development Host。
@@ -126,11 +127,29 @@ VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F
 `jadeer new` / `jadeer init` 会生成这份模板（`name` 取目标目录名；`init` 只补写缺失的清单，不覆盖已有自定义清单）。`semaRoot` 相对清单目录解析；完整字段与错误规则以 [jadeer-docs 项目结构](https://deerluuu.github.io/jadeer-docs/docs/project-structure/#项目清单-jadeerjson) 为准。
 - 不经过旧诊断桥，不向用户项目树写额外文件
 
+## 自动导入标准库 API
+
+如果调用了一个当前文件没有导入的标准库 API，例如 `is_dir(...)`，编译器会报告 `UndefinedName`。在诊断处打开快速修复（`Ctrl+.` 或编辑器灯泡），选择：
+
+```text
+Import is_dir from std.fs
+```
+
+插件会根据当前文件内容生成最小 `WorkspaceEdit`：
+
+- 已有 `from std.fs import walk` → 追加为 `from std.fs import walk, is_dir`
+- 没有 `std.fs` 导入 → 在现有 import 组后插入 `from std.fs import is_dir`
+- 没有 import 组 → 插入到文件开头
+- 同名 API 存在于多个模块时（例如 `write_bytes` 同时在 `std.fs` 与 `std.io`），会提供两个候选
+- 已经导入该名称时不会重复提供；保留原文件的 LF/CRLF 换行风格
+
+该功能只响应编译器的 `UndefinedName` 诊断，不会静默修改用户文件。
+
 ## 已知限制（最小 LSP v1）
 
 - 首次补全需要等待内置 LSP server 完成启动（Node + `initialize`）。在 `starting`/`restarting` 状态下，按最小 LSP 契约不返回旧本地补全；server `ready` 后补全走 stdio LSP 请求。若仍觉得触发慢，可把 VS Code 的 `editor.quickSuggestionsDelay` 设为 `0` 并确认 `editor.quickSuggestions` 对 `other` 打开；也可用 `Ctrl+Space` 手动触发
 - 补全 / hover / 跳转定义仍是单文件功能；文档符号在保存的清单项目文件上优先使用 `jadeer symbols` 的模块级结果；尚无 workspaceSymbol / references / rename
-- 无 codeAction / semanticTokens
+- 无 semanticTokens；自动导入是在 VS Code 层注册的 code action quick fix（不属于 stdio LSP 能力）
 - 无 LSP formatting（格式化仍本地）
 - 无 pull diagnostics；诊断只发布给触发文档
 - `jadeer.lsp.enabled=false` 时旧诊断桥有已知缺陷（旧 CLI 协议不兼容、可能写回未保存缓冲）；默认不要启用

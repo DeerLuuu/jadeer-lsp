@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0
+
+- Add an auto-import quick fix for missing standard-library APIs. Compiler `UndefinedName` diagnostics for a known std API now offer `Import <name> from std.<module>` (for example `Import is_dir from std.fs`).
+- The quick fix extends an existing `from std.<module> import ...` line, otherwise inserts a new import line after the import group (or at the top when no imports exist); names exported by multiple std modules offer one action per module; CRLF/LF is preserved; already-imported names are not offered again.
+- Expose the quick fix through a VS Code CodeActionProvider registered by the extension (the stdio LSP server protocol surface is unchanged). New `lsp/stdImports.js` contains the pure edit builder.
+
 ## 0.17.0
 
 - Sync `src/vscode/tokenLists.js` with the current [stdlib docs](https://deerluuu.github.io/jadeer-docs/docs/stdlib/): all 13 modules and 84 APIs are now available for completion, hover and import completion.

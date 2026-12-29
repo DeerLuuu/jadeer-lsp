@@ -24,12 +24,13 @@ const fs = require('fs');
 const os = require('os');
 const childProcess = require('child_process');
 const projectManifest = require('./lsp/manifest');
+const stdImports = require('./lsp/stdImports');
 
 const JADEER_LANGUAGE = 'jadeer';
 const OUTPUT_CHANNEL_NAME = 'Jadeer Toolkit';
 const MAX_RING_LINES = 500;
 const ERROR_MESSAGE_INTERVAL_MS = 60000;
-const LSP_CLIENT_VERSION = '0.17.0';
+const LSP_CLIENT_VERSION = '0.18.0';
 const LSP_MAX_AUTO_RESTARTS = 3;
 
 const DEFAULT_CONFIG = {
@@ -2479,6 +2480,53 @@ function createProviders(vscode, service, env) {
     }
   };
 
+  function mapStdImportCodeActions(document, diagnostics) {
+    const out = [];
+    const fixes = stdImports.buildMissingStdImportFixes(docText(document), diagnostics);
+    for (const fix of fixes) {
+      try {
+        if (typeof vscode.CodeAction !== 'function' || typeof vscode.WorkspaceEdit !== 'function') continue;
+        const kind = vscode.CodeActionKind && vscode.CodeActionKind.QuickFix
+          ? vscode.CodeActionKind.QuickFix
+          : 'quickfix';
+        const action = new vscode.CodeAction(fix.title, kind);
+        const edit = new vscode.WorkspaceEdit();
+        const uri = document.uri || (vscode.Uri && typeof vscode.Uri.parse === 'function' ? vscode.Uri.parse(docKey(document)) : undefined);
+        if (!uri || typeof edit.replace !== 'function') continue;
+        for (const te of fix.edits) {
+          const range = new vscode.Range(
+            te.range.start.line, te.range.start.character,
+            te.range.end.line, te.range.end.character
+          );
+          edit.replace(uri, range, te.newText);
+        }
+        action.edit = edit;
+        action.isPreferred = fix.isPreferred === true;
+        out.push(action);
+      } catch (err) {
+        logError('lsp codeAction mapping', err);
+      }
+    }
+    return out;
+  }
+
+  // Auto-import quick fix for missing std API names. The compiler's
+  // UndefinedName diagnostics are already published by the LSP server and
+  // handed to us in `context.diagnostics`; this layer only turns known std API
+  // names into a minimal `from std.x import name` edit.
+  const codeActionProvider = {
+    provideCodeActions(document, range, context, token) {
+      try {
+        if (!isJadeerDoc(document)) return [];
+        const diagnostics = context && Array.isArray(context.diagnostics) ? context.diagnostics : [];
+        return mapStdImportCodeActions(document, diagnostics);
+      } catch (err) {
+        logError('codeActions', err);
+        return [];
+      }
+    }
+  };
+
   const runMainCodeLensProvider = {
     provideCodeLenses(document, token) {
       try {
@@ -2516,6 +2564,7 @@ function createProviders(vscode, service, env) {
   registerProvider('registerDefinitionProvider', JADEER_LANGUAGE, definitionProvider);
   registerProvider('registerDocumentSymbolProvider', JADEER_LANGUAGE, documentSymbolProvider);
   registerProvider('registerFoldingRangeProvider', JADEER_LANGUAGE, foldingProvider);
+  registerProvider('registerCodeActionsProvider', JADEER_LANGUAGE, codeActionProvider);
   registerProvider('registerCodeLensProvider', JADEER_LANGUAGE, runMainCodeLensProvider);
   if (initialConfig.enableFormatting) {
     registerProvider('registerDocumentFormattingEditProvider', JADEER_LANGUAGE, formattingProvider);

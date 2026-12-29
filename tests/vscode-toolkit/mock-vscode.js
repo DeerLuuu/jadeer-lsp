@@ -138,6 +138,34 @@ class TextEdit {
   }
 }
 
+class WorkspaceEdit {
+  constructor() {
+    this.edits = [];
+  }
+  replace(uri, range, newText) {
+    this.edits.push({ uri, range, newText });
+  }
+  insert(uri, position, newText) {
+    this.edits.push({ uri, range: new Range(position.line, position.character, position.line, position.character), newText });
+  }
+}
+
+class CodeAction {
+  constructor(title, kind) {
+    this.title = title;
+    this.kind = kind;
+    this.edit = undefined;
+    this.isPreferred = false;
+    this.diagnostics = undefined;
+  }
+}
+
+const CodeActionKind = {
+  QuickFix: 'quickfix',
+  Refactor: 'refactor',
+  Source: 'source'
+};
+
 class MockTextDocument {
   constructor(options) {
     const opts = options || {};
@@ -246,6 +274,7 @@ function createMockVscode() {
     definition: [],
     documentSymbol: [],
     folding: [],
+    codeActions: [],
     codeLens: [],
     formatting: [],
     rangeFormatting: []
@@ -317,6 +346,10 @@ function createMockVscode() {
     },
     registerFoldingRangeProvider(selector, provider) {
       registered.folding.push({ selector, provider });
+      return disposeTracked(new Disposable());
+    },
+    registerCodeActionsProvider(selector, provider, metadata) {
+      registered.codeActions.push({ selector, provider, metadata });
       return disposeTracked(new Disposable());
     },
     registerCodeLensProvider(selector, provider) {
@@ -479,6 +512,9 @@ function createMockVscode() {
     FoldingRange,
     CodeLens,
     TextEdit,
+    WorkspaceEdit,
+    CodeAction,
+    CodeActionKind,
     CompletionItemKind: {
       Text: 0, Method: 1, Function: 2, Constructor: 3, Field: 4, Variable: 5, Class: 6,
       Interface: 7, Module: 8, Property: 9, Unit: 10, Value: 11, Enum: 12, Keyword: 13,
@@ -599,5 +635,8 @@ module.exports = {
   DocumentSymbol,
   FoldingRange,
   CodeLens,
+  WorkspaceEdit,
+  CodeAction,
+  CodeActionKind,
   TextEdit
 };
