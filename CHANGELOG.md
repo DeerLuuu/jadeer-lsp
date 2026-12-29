@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.17.0
+
+- Sync `src/vscode/tokenLists.js` with the current [stdlib docs](https://deerluuu.github.io/jadeer-docs/docs/stdlib/): all 13 modules and 84 APIs are now available for completion, hover and import completion.
+  - `std.fs`: add `list_dir`, `exists`, `is_dir`, `is_file`, `mkdir`, `remove`, `rename`, `temp_dir`, `temp_file`, `temp_directory`, `walk`, `copy_file`, `copy_tree`.
+  - `std.env`: add `get`, `has`, `get_or`; `std.io`: complete all stdin/stdout/stderr helpers; `std.time`: `unix_ms`, `monotonic_ms`.
+  - Add full `std.json`, `std.path`, `std.process`, `std.log`, `std.random` catalogs and `std.async.sleep` / `yield_now`; correct `std.async.spawn[T](task: Task[T]) -> void`.
+- Add `abs`, `min`, `max` builtins, correct `range(stop) | range(start, stop)` documentation, and highlight these builtins in the TextMate grammar.
+- Hover now resolves `std.<namespace>.<name>` against the exact namespace and prefers container/signal methods for member access, so new names such as `std.env.get` / `std.fs.remove` do not shadow `Dictionary.get` / `Set.remove`.
+- Top-level completion de-duplicates names shared by multiple std modules (e.g. `write_bytes` in `std.fs` and `std.io`); namespace-qualified and import completions still expose each module's own entry.
+
 ## 0.16.0
 
 - Support the expanded `jadeer.json`: quick actions receive the new default template (`name`, `description`, `semaRoot`, `entry`, `build.outDir`, `build.artifactName`, `run.maxSteps`) and keep its defaults intact.

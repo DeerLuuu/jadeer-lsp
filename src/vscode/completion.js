@@ -243,9 +243,21 @@ function getCompletionCandidates(context, symbolIndex, tables, options) {
       seenTypes.add(ty);
       list.push(makeCandidate(ty, 'type', 'Jadeer 类型', null, (t.TYPE_DOCS && t.TYPE_DOCS[ty]) || null, '1_type'));
     }
-    for (const fn of t.BUILTIN_FUNCTIONS || []) list.push(apiCandidate(t, fn, '2_api'));
+    const seenTopLevelApis = new Set();
+    for (const fn of t.BUILTIN_FUNCTIONS || []) {
+      if (seenTopLevelApis.has(fn.name)) continue;
+      seenTopLevelApis.add(fn.name);
+      list.push(apiCandidate(t, fn, '2_api'));
+    }
     for (const ns of Object.keys(t.STD_APIS || {})) {
-      for (const entry of t.STD_APIS[ns]) list.push(apiCandidate(t, entry, entry.name === 'CancelledError' ? '1_type' : '2_api'));
+      for (const entry of t.STD_APIS[ns]) {
+        // Names such as write_bytes exist in both std.fs and std.io; keep the
+        // first top-level candidate so completion labels stay unique. The
+        // namespace-qualified and `from <ns> import` contexts still expose both.
+        if (seenTopLevelApis.has(entry.name)) continue;
+        seenTopLevelApis.add(entry.name);
+        list.push(apiCandidate(t, entry, entry.name === 'CancelledError' ? '1_type' : '2_api'));
+      }
     }
     for (const s of symbols) {
       if (!s || s.container !== null) continue;

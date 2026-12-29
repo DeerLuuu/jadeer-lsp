@@ -117,6 +117,25 @@ function getHoverInfo(source, scanResult, offset, symbolIndex) {
     if (text === 'std') return result(stdOverviewMarkdown(tables));
   }
 
+  const beforeToken = source.slice(Math.max(0, token.start - 80), token.start);
+  // Qualified std.<ns>.<name>: resolve against that exact namespace. Names
+  // like std.fs.write_bytes and std.io.write_bytes coexist in the catalog.
+  const qualified = beforeToken.match(/std\.([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*$/);
+  if (qualified) {
+    const entries = (tables.STD_APIS && tables.STD_APIS['std.' + qualified[1]]) || [];
+    for (const entry of entries) {
+      if (entry.name === text) return result(apiEntryMarkdown(entry));
+    }
+  }
+  // Member access (d.get, arr.remove, ...) prefers the container/signal method
+  // table; std.env.get / std.fs.remove must not shadow Dictionary.get / Set.remove.
+  const memberAccess = /\.\s*$/.test(beforeToken);
+  if (memberAccess) {
+    for (const entry of tables.CONTAINER_METHODS) {
+      if (entry.name === text) return result(methodMarkdown(entry));
+    }
+  }
+
   // b. builtin functions + std APIs
   for (const entry of tables.BUILTIN_FUNCTIONS) {
     if (entry.name === text) return result(apiEntryMarkdown(entry));
@@ -128,9 +147,11 @@ function getHoverInfo(source, scanResult, offset, symbolIndex) {
     }
   }
 
-  // c. container / signal methods
-  for (const entry of tables.CONTAINER_METHODS) {
-    if (entry.name === text) return result(methodMarkdown(entry));
+  // c. container / signal methods (non-member fallback)
+  if (!memberAccess) {
+    for (const entry of tables.CONTAINER_METHODS) {
+      if (entry.name === text) return result(methodMarkdown(entry));
+    }
   }
 
   // d. types / exceptions

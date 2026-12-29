@@ -2,7 +2,7 @@
 
 Jadeer 语言的 VS Code 支持：TextMate 高亮、Snippets、最小 LSP（补全 / hover / 同文档跳转 / 文档符号 / 折叠 / 诊断）以及本地安全格式化。
 
-- 当前版本：**0.16.0**
+- 当前版本：**0.17.0**
 - VS Code：**≥ 1.80**
 - 无第三方 npm 依赖，无需 `npm install`，不使用 `vscode-languageclient`
 - LSP server 是内置的零依赖 Node.js stdio 服务器；需要 Node.js ≥ 16.17（扩展默认用 VS Code 的 `process.execPath` + `ELECTRON_RUN_AS_NODE=1` 尝试启动，失败再找 PATH 的 `node`）
@@ -41,13 +41,13 @@ snippets/
 
 ```powershell
 cd S:\jadeer-lsp
-npx --yes @vscode/vsce package --out jadeer-language-0.16.0.vsix
+npx --yes @vscode/vsce package --out jadeer-language-0.17.0.vsix
 ```
 
 本地安装：
 
 ```powershell
-code --install-extension .\jadeer-language-0.16.0.vsix
+code --install-extension .\jadeer-language-0.17.0.vsix
 ```
 
 VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F5 启动 Extension Development Host。
@@ -135,7 +135,7 @@ VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F
 - 无 pull diagnostics；诊断只发布给触发文档
 - `jadeer.lsp.enabled=false` 时旧诊断桥有已知缺陷（旧 CLI 协议不兼容、可能写回未保存缓冲）；默认不要启用
 - 未自动化真实 VS Code GUI 的完整 harness；发布前请手动 smoke
-- LSP 的 std token 列表为 0.11.0 时点；后续新增 std 模块需同步补全/hover 列表
+- std API 目录已同步到当前 stdlib 文档（13 个模块、84 个 API；含 `std.fs.walk`、`std.async.sleep` / `yield_now`、`std.json`、`std.path`、`std.process`、`std.log`、`std.random` 等）；后续新增 std API 仍需同步 `src/vscode/tokenLists.js` 与语法高亮的 builtin 正则
 
 ## 开发
 

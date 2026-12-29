@@ -218,11 +218,11 @@ test('P15: completion provider maps candidates to CompletionItem (kinds, snippet
   const { mock, doc } = providerDoc();
   const provider = mock.provider('completion');
 
-  // std. → fs/env/async/text/num/bytes with Kind TypeParameter for kind 'type'
+  // std. → all current std sub-namespaces with Kind TypeParameter for kind 'type'
   {
     const at = completionAt(doc, '    std.\n', '    std.'.length);
     const items = provider.provideCompletionItems(doc, at.position, { isCancellationRequested: false }, {});
-    assert.deepEqual(items.map((i) => i.label).sort(), ['async', 'bytes', 'env', 'fs', 'num', 'text']);
+    assert.deepEqual(items.map((i) => i.label).sort(), ['async', 'bytes', 'env', 'fs', 'io', 'json', 'log', 'num', 'path', 'process', 'random', 'text', 'time']);
     for (const item of items) {
       assert.ok(item instanceof mock.CompletionItem);
       assert.equal(item.kind, mock.CompletionItemKind.TypeParameter);
@@ -235,11 +235,13 @@ test('P15: completion provider maps candidates to CompletionItem (kinds, snippet
   {
     const at = completionAt(doc, '    std.fs.\n', '    std.fs.'.length);
     const items = provider.provideCompletionItems(doc, at.position);
-    assert.deepEqual(items.map((i) => i.label).sort(), ['read_bytes', 'read_text', 'write_bytes', 'write_text']);
+    assert.equal(items.length, 17);
+    assert.ok(items.some((i) => i.label === 'walk' && i.detail === 'std.fs.walk'));
+    assert.ok(items.some((i) => i.label === 'read_text'));
     for (const item of items) {
       assert.equal(item.kind, mock.CompletionItemKind.Function);
       assert.ok(item.insertText instanceof mock.SnippetString);
-      assert.ok(item.insertText.value.includes('${1:'));
+      assert.ok(item.insertText.value.includes('${1:') || item.insertText.value.endsWith('()'));
       assert.equal(item.detail, 'std.fs.' + item.label);
       assert.ok(item.documentation instanceof mock.MarkdownString);
       assert.equal(item.sortText, '2_api_' + item.label);

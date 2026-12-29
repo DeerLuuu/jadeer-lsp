@@ -313,7 +313,7 @@
       "patterns": [
         {
           "name": "support.function.builtin.jadeer",
-          "match": "\\b(print|len|assert|range)\\b(?=\\s*\\()"
+          "match": "\\b(print|len|assert|range|abs|min|max)\\b(?=\\s*\\()"
         },
         {
           "name": "support.function.std.jadeer",

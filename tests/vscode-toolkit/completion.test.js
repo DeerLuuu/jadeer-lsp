@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 // T-VSC-P05 / T-VSC-N08 / truncation behaviour for completion.
 
@@ -119,7 +119,7 @@ test('P05: member contexts — std, std.fs, std.env, std.async, std.text/num/byt
     const { context, candidates } = candidatesAt(endOf('        std.'));
     assert.equal(context.kind, 'member');
     assert.equal(context.receiver, 'std');
-    assert.deepEqual(labels(candidates).sort(), ['async', 'bytes', 'env', 'fs', 'num', 'text']);
+    assert.deepEqual(labels(candidates).sort(), tables.STD_NAMESPACES.std.slice().sort());
     for (const c of candidates) {
       assert.equal(c.kind, 'type');
       assert.ok(c.detail.includes('std'));
@@ -130,12 +130,12 @@ test('P05: member contexts — std, std.fs, std.env, std.async, std.text/num/byt
   {
     const { context, candidates } = candidatesAt(endOf('        std.fs.'));
     assert.equal(context.receiver, 'std.fs');
-    assert.deepEqual(labels(candidates).sort(), ['read_bytes', 'read_text', 'write_bytes', 'write_text']);
+    assert.deepEqual(labels(candidates).sort(), tables.STD_APIS['std.fs'].map((e) => e.name).sort());
     for (const c of candidates) {
       assert.equal(c.kind, 'function');
       assert.equal(c.sortGroup, '2_api');
       assert.equal(c.detail, 'std.fs.' + c.label);
-      assert.ok(c.insertText && c.insertText.includes('${'), 'snippet placeholders');
+      assert.ok(c.insertText && (c.insertText.includes('${') || c.insertText.endsWith('()')), 'snippet placeholders or zero-arg call');
       assert.ok(c.documentation);
     }
   }
@@ -143,14 +143,14 @@ test('P05: member contexts — std, std.fs, std.env, std.async, std.text/num/byt
   {
     const { context, candidates } = candidatesAt(endOf('        std.env.'));
     assert.equal(context.receiver, 'std.env');
-    assert.deepEqual(labels(candidates), ['args']);
+    assert.deepEqual(labels(candidates), tables.STD_APIS['std.env'].map((e) => e.name));
     assert.equal(candidates[0].detail, 'std.env.args');
   }
   // std.async.
   {
     const { context, candidates } = candidatesAt(endOf('        std.async.'));
     assert.equal(context.receiver, 'std.async');
-    assert.deepEqual(labels(candidates).sort(), ['CancelledError', 'spawn']);
+    assert.deepEqual(labels(candidates).sort(), tables.STD_APIS['std.async'].map((e) => e.name).sort());
     const cancelled = candidates.find((c) => c.label === 'CancelledError');
     assert.equal(cancelled.kind, 'type');
     assert.equal(cancelled.detail, 'std.async.CancelledError');
@@ -265,19 +265,19 @@ test('P05: import context resolves std modules and user modules (current documen
     const { context, candidates } = candidatesAt(endOf('        from std.fs import '));
     assert.equal(context.kind, 'import');
     assert.equal(context.prefix, '');
-    assert.deepEqual(labels(candidates), ['read_text', 'write_text', 'read_bytes', 'write_bytes']);
+    assert.deepEqual(labels(candidates), tables.STD_APIS['std.fs'].map((e) => e.name));
     assert.equal(candidates[0].detail, 'std.fs.read_text');
     assert.equal(candidates[0].sortGroup, '2_api');
   }
   {
     const { context, candidates } = candidatesAt(endOf('        from std.env import '));
     assert.equal(context.kind, 'import');
-    assert.deepEqual(labels(candidates), ['args']);
+    assert.deepEqual(labels(candidates), tables.STD_APIS['std.env'].map((e) => e.name));
   }
   {
     const { context, candidates } = candidatesAt(endOf('        from std.async import '));
     assert.equal(context.kind, 'import');
-    assert.deepEqual(labels(candidates).sort(), ['CancelledError', 'spawn']);
+    assert.deepEqual(labels(candidates).sort(), tables.STD_APIS['std.async'].map((e) => e.name).sort());
     assert.equal(candidates.find((c) => c.label === 'CancelledError').kind, 'type');
   }
   {

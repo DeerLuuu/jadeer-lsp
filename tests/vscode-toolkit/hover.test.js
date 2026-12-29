@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 // T-VSC-P06 / T-VSC-N08 (hover + full-table documentation completeness).
 
@@ -83,10 +83,10 @@ test('P06: builtin / std API hover', () => {
   assertHas(hoverIn('func f() -> void:\n    print(1)\n', 'print', 2), ['print(...)', '内建函数'], 'print');
   assertHas(hoverIn('func f() -> void:\n    len(x)\n    assert(true)\n    range(3)\n', 'len', 1), ['len(x)', '内建函数'], 'len');
   assertHas(hoverIn('func f() -> void:\n    assert(true)\n', 'assert', 1), ['assert(cond, msg?)'], 'assert');
-  assertHas(hoverIn('func f() -> void:\n    range(3)\n', 'range', 1), ['range(start, stop?, step?)'], 'range');
+  assertHas(hoverIn('func f() -> void:\n    range(3)\n', 'range', 1), ['range(stop) | range(start, stop)'], 'range');
   assertHas(hoverAt('prompt("x', 2), ['prompt(template)', '模板'], 'prompt');
-  assertHas(hoverAt('std.fs.read_text', 'std.fs.'.length + 2), ['std.fs.read_text(path: String) -> String', '读取 UTF-8'], 'read_text');
-  assertHas(hoverAt('std.async.spawn', 'std.async.'.length + 2), ['std.async.spawn[T](task) -> Task[T]', 'spawn'], 'spawn');
+  assertHas(hoverAt('std.fs.read_text', 'std.fs.'.length + 2), ['std.fs.read_text(path: String) -> String', '读取整个文本文件'], 'read_text');
+  assertHas(hoverAt('std.async.spawn', 'std.async.'.length + 2), ['std.async.spawn[T](task: Task[T]) -> void', 'spawn'], 'spawn');
   assertHas(hoverAt('std.async.spawn', 'std.async.'.length + 2), ['std.async'], 'spawn namespace');
   // CancelledError is only reachable via std.async; hover resolves it through STD_APIS.
   const src = 'func f() -> void:\n    var e: std.async.CancelledError = null\n';

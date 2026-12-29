@@ -29,7 +29,7 @@ const JADEER_LANGUAGE = 'jadeer';
 const OUTPUT_CHANNEL_NAME = 'Jadeer Toolkit';
 const MAX_RING_LINES = 500;
 const ERROR_MESSAGE_INTERVAL_MS = 60000;
-const LSP_CLIENT_VERSION = '0.16.0';
+const LSP_CLIENT_VERSION = '0.17.0';
 const LSP_MAX_AUTO_RESTARTS = 3;
 
 const DEFAULT_CONFIG = {

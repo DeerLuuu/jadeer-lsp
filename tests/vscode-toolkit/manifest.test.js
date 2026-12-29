@@ -160,19 +160,43 @@ test('P02: types / exceptions / builtins in the data tables all exist in the gra
   assert.ok(!Object.prototype.hasOwnProperty.call(tables.API_DOCS, 'model'));
 });
 
-test('P02: std async/text/num/bytes APIs are included and no @prompt / @model completion data exists', () => {
-  assert.deepEqual(tables.STD_NAMESPACES, { std: ['fs', 'env', 'async', 'text', 'num', 'bytes'] });
-  assert.deepEqual(Object.keys(tables.STD_APIS).sort(), ['std.async', 'std.bytes', 'std.env', 'std.fs', 'std.num', 'std.text']);
-  assert.deepEqual(tables.STD_APIS['std.fs'].map((e) => e.name), ['read_text', 'write_text', 'read_bytes', 'write_bytes']);
-  assert.deepEqual(tables.STD_APIS['std.env'].map((e) => e.name), ['args']);
-  assert.deepEqual(tables.STD_APIS['std.async'].map((e) => e.name), ['spawn', 'CancelledError']);
-  assert.ok(tables.STD_APIS['std.async'][0].signature.includes('spawn[T](task)'));
+test('P02: full current std API catalog is included and no @prompt / @model completion data exists', () => {
+  const namespaces = ['async', 'bytes', 'env', 'fs', 'io', 'json', 'log', 'num', 'path', 'process', 'random', 'text', 'time'];
+  assert.deepEqual(tables.STD_NAMESPACES, { std: ['fs', 'env', 'io', 'time', 'text', 'num', 'bytes', 'json', 'path', 'process', 'log', 'random', 'async'] });
+  assert.deepEqual(Object.keys(tables.STD_APIS).sort(), namespaces.map((n) => 'std.' + n));
+  assert.deepEqual(tables.STD_APIS['std.fs'].map((e) => e.name), [
+    'read_text', 'write_text', 'read_bytes', 'write_bytes', 'list_dir', 'exists', 'is_dir', 'is_file',
+    'mkdir', 'remove', 'rename', 'temp_dir', 'temp_file', 'temp_directory', 'walk', 'copy_file', 'copy_tree'
+  ]);
+  assert.deepEqual(tables.STD_APIS['std.env'].map((e) => e.name), ['args', 'get', 'has', 'get_or']);
+  assert.deepEqual(tables.STD_APIS['std.io'].map((e) => e.name), [
+    'read_line', 'read_all', 'read_all_bytes', 'write', 'write_line', 'write_err', 'write_err_line',
+    'write_bytes', 'write_err_bytes', 'flush', 'flush_err'
+  ]);
+  assert.deepEqual(tables.STD_APIS['std.time'].map((e) => e.name), ['unix_ms', 'monotonic_ms']);
+  assert.deepEqual(tables.STD_APIS['std.async'].map((e) => e.name), ['CancelledError', 'spawn', 'sleep', 'yield_now']);
+  assert.ok(tables.STD_APIS['std.async'].find((e) => e.name === 'spawn').signature.includes('spawn[T](task: Task[T])'));
   assert.deepEqual(tables.STD_APIS['std.text'].map((e) => e.name), ['utf8_bytes']);
   assert.deepEqual(tables.STD_APIS['std.num'].map((e) => e.name), ['float_bits']);
   assert.deepEqual(tables.STD_APIS['std.bytes'].map((e) => e.name), ['concat', 'fnv1a64']);
-  // Exact frozen counts of the API universe.
-  assert.equal(tables.BUILTIN_FUNCTIONS.length, 5);
-  assert.deepEqual(tables.BUILTIN_FUNCTIONS.map((e) => e.name), ['print', 'len', 'assert', 'range', 'prompt']);
+  assert.deepEqual(tables.STD_APIS['std.json'].map((e) => e.name), [
+    'is_valid', 'parse', 'kind', 'is_null', 'as_bool', 'as_int', 'as_float', 'as_string', 'as_array', 'as_object',
+    'stringify', 'stringify_pretty'
+  ]);
+  assert.deepEqual(tables.STD_APIS['std.path'].map((e) => e.name), [
+    'separator', 'join', 'normalize', 'basename', 'dirname', 'extname', 'stem', 'is_absolute', 'relative'
+  ]);
+  assert.deepEqual(tables.STD_APIS['std.process'].map((e) => e.name), ['run', 'run_bytes']);
+  assert.deepEqual(tables.STD_APIS['std.log'].map((e) => e.name), [
+    'trace', 'debug', 'info', 'warn', 'error', 'log', 'default_logger', 'create', 'set_level', 'close'
+  ]);
+  assert.deepEqual(tables.STD_APIS['std.random'].map((e) => e.name), [
+    'seed', 'randomize', 'next_u64', 'next_int', 'next_range', 'next_float', 'next_bool', 'choice', 'shuffle'
+  ]);
+  // Exact counts of the API universe.
+  assert.equal(Object.values(tables.STD_APIS).reduce((n, xs) => n + xs.length, 0), 84);
+  assert.equal(tables.BUILTIN_FUNCTIONS.length, 8);
+  assert.deepEqual(tables.BUILTIN_FUNCTIONS.map((e) => e.name), ['print', 'len', 'assert', 'range', 'abs', 'min', 'max', 'prompt']);
   assert.equal(tables.CONTAINER_METHODS.length, 15);
   assert.deepEqual(
     tables.CONTAINER_METHODS.filter((m) => m.owner === 'signal').map((m) => m.name).sort(),
@@ -254,7 +278,7 @@ test('manifest: nine commands (legacy + LSP + quick run/new/init/build/check), a
   assert.equal(pkg.engines.vscode, '^1.80.0');
   assert.equal(pkg.main, './extension.js');
   assert.equal(pkg.publisher, 'DeerLuuu');
-  assert.equal(pkg.version, '0.16.0');
+  assert.equal(pkg.version, '0.17.0');
   assert.equal(pkg.dependencies, undefined, 'no runtime dependencies');
   assert.equal(pkg.devDependencies, undefined, 'no dev dependencies');
   assert.ok(!('dependencies' in pkg));
