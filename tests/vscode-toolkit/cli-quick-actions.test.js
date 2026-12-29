@@ -85,11 +85,19 @@ test('jadeer.initProject: runs `jadeer init` in the workspace folder and reports
     h.mock.workspace.workspaceFolders = [{ uri: { fsPath: workspaceDir }, name: 'ws' }];
     fs.writeFileSync(path.join(workspaceDir, 'init'), scriptFor('init', [
       "fs.writeFileSync(path.join(target, 'main.jde'), 'func main() -> void:\\n    print(2)\\n');",
+      "fs.mkdirSync(path.join(target, 'app'), { recursive: true });",
+      "fs.writeFileSync(path.join(target, 'app', 'main.jde'), 'func main() -> void:\\n    print(5)\\n');",
+      "fs.writeFileSync(path.join(target, 'jadeer.json'), JSON.stringify({ semaRoot: '.', entry: 'app/main.jde' }));",
       "process.stdout.write('init-ok ' + target + '\\n');"
     ].join('\n')));
+    h.mock.infoChoice = '打开入口文件';
     await h.mock.executeCommand('jadeer.initProject');
     assert.ok(fs.existsSync(path.join(workspaceDir, 'main.jde')));
     assert.ok(h.mock.messages.info.some((m) => m.message.includes('项目已初始化')));
+    assert.ok(h.mock.messages.info.some((m) => m.message.includes('main.jde + jadeer.json')));
+    const opened = h.mock.executedCommands.filter((c) => c.name === 'vscode.open');
+    assert.equal(opened.length, 1);
+    assert.ok(String(opened[0].args[0].fsPath).endsWith(path.join('app', 'main.jde')));
     assert.equal(h.mock.messages.error.length, 0);
   } finally {
     h.dispose();
@@ -141,6 +149,87 @@ test('jadeer.checkMain: non-zero CLI exit is reported with stderr detail', async
     await h.mock.executeCommand('jadeer.checkMain', doc.uri.toString());
     assert.ok(h.mock.messages.error.some((m) => m.message.includes('check 失败') && m.message.includes('error: broken')));
     assert.equal(h.mock.messages.info.length, 0);
+  } finally {
+    h.dispose();
+    fs.rmSync(workspaceDir, { recursive: true, force: true });
+  }
+});
+
+test('build/check quick actions: a jadeer.json project omits --sema-root so manifest entry/build/run defaults apply', async () => {
+  const workspaceDir = makeTempDir('jadeer-cli-manifest-');
+  const h = setup(process.execPath);
+  try {
+    h.mock.workspace.workspaceFolders = [{ uri: { fsPath: workspaceDir }, name: 'ws' }];
+    const appDir = path.join(workspaceDir, 'app');
+    fs.mkdirSync(appDir, { recursive: true });
+    const entry = path.join(appDir, 'main.jde');
+    fs.writeFileSync(entry, 'func main() -> void:\n    print(1)\n');
+    fs.writeFileSync(path.join(workspaceDir, 'jadeer.json'), JSON.stringify({
+      name: 'demo', description: '', semaRoot: '.', entry: 'app/main.jde',
+      build: { outDir: 'build', artifactName: 'main.jbc' }, run: { maxSteps: 'unlimited' }
+    }), 'utf8');
+    const argvFile = path.join(workspaceDir, 'argv.json');
+    fs.writeFileSync(path.join(workspaceDir, 'build'), scriptFor('build', [
+      "fs.writeFileSync(path.join(process.cwd(), 'argv.json'), JSON.stringify(process.argv.slice(2)));",
+      "process.stdout.write('build-ok\\n');"
+    ].join('\n')));
+    const doc = h.mock.openDocument({ fsPath: entry, text: fs.readFileSync(entry, 'utf8') });
+    h.mock.setActiveEditor(doc);
+    await h.mock.executeCommand('jadeer.buildMain', doc.uri.toString());
+    assert.deepEqual(JSON.parse(fs.readFileSync(argvFile, 'utf8')), [entry]);
+    assert.equal(h.mock.messages.error.length, 0);
+  } finally {
+    h.dispose();
+    fs.rmSync(workspaceDir, { recursive: true, force: true });
+  }
+});
+
+test('build quick action: without a manifest it keeps passing the detected --sema-root', async () => {
+  const workspaceDir = makeTempDir('jadeer-cli-nomanifest-');
+  const h = setup(process.execPath);
+  try {
+    h.mock.workspace.workspaceFolders = [{ uri: { fsPath: workspaceDir }, name: 'ws' }];
+    const appDir = path.join(workspaceDir, 'app');
+    fs.mkdirSync(appDir, { recursive: true });
+    const entry = path.join(appDir, 'other.jde');
+    fs.writeFileSync(entry, 'func main() -> void:\n    print(1)\n');
+    fs.writeFileSync(path.join(workspaceDir, 'main.jde'), 'func main() -> void:\n    print(2)\n');
+    fs.writeFileSync(path.join(workspaceDir, 'build'), scriptFor('build', [
+      "fs.writeFileSync(path.join(process.cwd(), 'argv.json'), JSON.stringify(process.argv.slice(2)));",
+      "process.stdout.write('build-ok\\n');"
+    ].join('\n')));
+    const doc = h.mock.openDocument({ fsPath: entry, text: fs.readFileSync(entry, 'utf8') });
+    h.mock.setActiveEditor(doc);
+    await h.mock.executeCommand('jadeer.buildMain', doc.uri.toString());
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(workspaceDir, 'argv.json'), 'utf8')),
+      [entry, '--sema-root', workspaceDir]);
+    assert.equal(h.mock.messages.error.length, 0);
+  } finally {
+    h.dispose();
+    fs.rmSync(workspaceDir, { recursive: true, force: true });
+  }
+});
+
+test('jadeer.newProject opens the manifest entry file, not a hard-coded main.jde', async () => {
+  const workspaceDir = makeTempDir('jadeer-cli-new-entry-');
+  const h = setup(process.execPath);
+  try {
+    h.mock.workspace.workspaceFolders = [{ uri: { fsPath: workspaceDir }, name: 'ws' }];
+    fs.writeFileSync(path.join(workspaceDir, 'new'), scriptFor('new', [
+      "fs.mkdirSync(path.join(target, 'app'), { recursive: true });",
+      "fs.writeFileSync(path.join(target, 'main.jde'), 'func main() -> void:\\n    print(1)\\n');",
+      "fs.writeFileSync(path.join(target, 'app', 'main.jde'), 'func main() -> void:\\n    print(3)\\n');",
+      "fs.writeFileSync(path.join(target, 'jadeer.json'), JSON.stringify({ semaRoot: '.', entry: 'app/main.jde' }));",
+      "process.stdout.write('new-ok ' + target + '\\n');"
+    ].join('\n')));
+    h.mock.inputBoxValue = path.join(workspaceDir, 'my-app');
+    h.mock.infoChoice = '打开入口文件';
+    await h.mock.executeCommand('jadeer.newProject');
+    const opened = h.mock.executedCommands.filter((c) => c.name === 'vscode.open');
+    assert.equal(opened.length, 1);
+    assert.ok(String(opened[0].args[0].fsPath).endsWith(path.join('my-app', 'app', 'main.jde')));
+    assert.ok(h.mock.messages.info.some((m) => m.message.includes('main.jde + jadeer.json')));
+    assert.equal(h.mock.messages.error.length, 0);
   } finally {
     h.dispose();
     fs.rmSync(workspaceDir, { recursive: true, force: true });

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.0
+
+- Support the expanded `jadeer.json`: quick actions receive the new default template (`name`, `description`, `semaRoot`, `entry`, `build.outDir`, `build.artifactName`, `run.maxSteps`) and keep its defaults intact.
+- Quick `Run main` / `Build Main` / `Check Main` no longer always pass `--sema-root`: when a manifest is found, the native CLI discovers it itself, so `semaRoot`, `entry`, `build.*` and `run.maxSteps` all remain effective. Without a manifest the previous explicit root detection is kept.
+- `New Project` / `Init Project` success messages mention `main.jde + jadeer.json` and open the manifest-declared `entry` (falling back to `main.jde`).
+- LSP project-root probing now prefers a valid `jadeer.json` `semaRoot` (resolved relative to the manifest directory) before the import / `main.jde` heuristics.
+- `textDocument/documentSymbol` now prefers the compiler's stable `jadeer symbols <entry> --stdout` JSON for saved manifest projects, mapping it to nested LSP DocumentSymbols. Unsaved buffers, CLI failures and non-manifest files fall back to the in-process JS analyzer.
+- Added regressions for async/await, `signal` and generic-type files not crashing LSP feature handlers, and for reading diagnostics from the latest native `jadeer check --json`.
+
 ## 0.15.0
 
 - Automatically pass project-mode `--sema-root <root>` for `Run main`, `Build Main` and `Check Main`.

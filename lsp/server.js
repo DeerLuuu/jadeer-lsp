@@ -493,6 +493,9 @@ function createServer(options) {
       getMaxDocumentChars() {
         return config ? config.maxDocumentChars : normalizeInitializationOptions({}).maxDocumentChars;
       },
+      getConfig() {
+        return config || normalizeInitializationOptions({});
+      },
       log(level, message) {
         log(level || 'info', typeof message === 'string' ? message : String(message));
       }

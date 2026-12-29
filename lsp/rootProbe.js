@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const manifest = require('./manifest');
 
 let sharedScanner = null;
 function defaultScan(text) {
@@ -121,6 +122,13 @@ function findProjectRoot(fsPath, text, options) {
   const opts = options || {};
   const isFile = typeof opts.isFile === 'function' ? opts.isFile : defaultIsFile;
   const ancestors = ancestorsOf(fsPath, 12);
+  // A valid jadeer.json selects the project source root explicitly. This
+  // takes precedence over the import/main.jde heuristics and must stay in
+  // sync with the native CLI (semaRoot relative to the manifest directory).
+  const mf = manifest.findManifest(fsPath, { maxLevels: 12 });
+  if (mf && mf.valid && manifest.isPathInside(mf.semaRoot, fsPath)) {
+    return mf.semaRoot;
+  }
   const imports = extractAbsoluteImports(typeof text === 'string' ? text : '', opts.scan);
   if (imports.length > 0) {
     for (const d of ancestors) {
@@ -146,5 +154,6 @@ module.exports = {
   extractAbsoluteImports,
   readModuleSpec,
   ancestorsOf,
-  findProjectRoot
+  findProjectRoot,
+  findManifest: manifest.findManifest
 };

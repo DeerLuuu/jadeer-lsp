@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 // Jadeer VS Code toolkit — adapter layer with an embedded minimal LSP client.
 //
@@ -23,12 +23,13 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const childProcess = require('child_process');
+const projectManifest = require('./lsp/manifest');
 
 const JADEER_LANGUAGE = 'jadeer';
 const OUTPUT_CHANNEL_NAME = 'Jadeer Toolkit';
 const MAX_RING_LINES = 500;
 const ERROR_MESSAGE_INTERVAL_MS = 60000;
-const LSP_CLIENT_VERSION = '0.15.0';
+const LSP_CLIENT_VERSION = '0.16.0';
 const LSP_MAX_AUTO_RESTARTS = 3;
 
 const DEFAULT_CONFIG = {
@@ -116,24 +117,9 @@ function buildRunShellCommand(cliPath, entryPath, shellPath, cwd, semaRoot) {
  */
 function detectProjectRoot(entryPath) {
   const start = path.dirname(path.resolve(String(entryPath || '')));
+  const manifest = projectManifest.findManifest(entryPath);
+  if (manifest) return manifest.valid ? manifest.semaRoot : manifest.dir;
   let dir = start;
-  while (true) {
-    const manifest = path.join(dir, 'jadeer.json');
-    if (fs.existsSync(manifest)) {
-      try {
-        const parsed = JSON.parse(fs.readFileSync(manifest, 'utf8'));
-        const configured = parsed && typeof parsed.semaRoot === 'string' ? parsed.semaRoot : '';
-        if (configured.trim()) return path.resolve(dir, configured.trim());
-        return dir;
-      } catch (_) {
-        return dir; // malformed manifest: still treat its directory as the root
-      }
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  dir = start;
   while (true) {
     if (fs.existsSync(path.join(dir, 'main.jde'))) return dir;
     const parent = path.dirname(dir);
@@ -141,6 +127,31 @@ function detectProjectRoot(entryPath) {
     dir = parent;
   }
   return start;
+}
+
+/**
+ * Build the CLI arguments for a quick Build/Check action. When a jadeer.json
+ * is present, do NOT pass --sema-root: an explicit entry plus --sema-root
+ * bypasses the manifest in the native CLI, which would discard semaRoot,
+ * build.outDir/build.artifactName and run.maxSteps. Without a manifest we
+ * keep the previous explicit project-root behaviour.
+ */
+function quickActionCliArgs(kind, entryPath) {
+  const manifest = projectManifest.findManifest(entryPath);
+  if (manifest) return [kind, entryPath];
+  const semaRoot = detectProjectRoot(entryPath);
+  return semaRoot ? [kind, entryPath, '--sema-root', semaRoot] : [kind, entryPath];
+}
+
+/**
+ * For a successful new/init, open the project entry. If the manifest declares
+ * entry (the new full default template does), prefer it; otherwise main.jde.
+ */
+function quickActionOpenEntry(targetDir) {
+  const main = path.join(targetDir, 'main.jde');
+  const manifest = projectManifest.findManifest(main);
+  if (manifest && manifest.valid && manifest.entry && fs.existsSync(manifest.entry)) return manifest.entry;
+  return main;
 }
 
 /**
@@ -1153,7 +1164,10 @@ function createProviders(vscode, service, env) {
       }
       if (lspSettings.enabled) lspLog('info', 'jadeer.runMain: ' + entry);
       const defaultShell = vscode.env && typeof vscode.env.shell === 'string' ? vscode.env.shell : '';
-      const semaRoot = detectProjectRoot(entry);
+      const manifest = projectManifest.findManifest(entry);
+      // With a manifest, let the native CLI discover semaRoot/build/run
+      // defaults itself; passing --sema-root would bypass the whole manifest.
+      const semaRoot = manifest ? null : detectProjectRoot(entry);
       const command = buildRunShellCommand(cliPath, entry, defaultShell, cwd, semaRoot);
       // Use the default interactive shell (not the Jadeer executable itself):
       // after `jadeer run` exits the shell prompt returns and the terminal
@@ -1255,9 +1269,9 @@ function createProviders(vscode, service, env) {
         showErrorMessage('Jadeer: new 失败' + (detail ? ': ' + detail : ''));
         return;
       }
-      const entry = path.join(target, 'main.jde');
-      const choice = await quickActionInfo('Jadeer: 项目已创建 — ' + target, '打开 main.jde');
-      if (choice === '打开 main.jde') quickActionOpenFile(entry);
+      const entry = quickActionOpenEntry(target);
+      const choice = await quickActionInfo('Jadeer: 项目已创建 — ' + target + '（main.jde + jadeer.json）', '打开入口文件');
+      if (choice === '打开入口文件') quickActionOpenFile(entry);
     } catch (err) {
       reportCommandError(err);
     }
@@ -1283,8 +1297,9 @@ function createProviders(vscode, service, env) {
         showErrorMessage('Jadeer: init 失败' + (detail ? ': ' + detail : ''));
         return;
       }
-      const choice = await quickActionInfo('Jadeer: 项目已初始化 — ' + target, '打开 main.jde');
-      if (choice === '打开 main.jde') quickActionOpenFile(path.join(target, 'main.jde'));
+      const entry = quickActionOpenEntry(target);
+      const choice = await quickActionInfo('Jadeer: 项目已初始化 — ' + target + '（main.jde + jadeer.json）', '打开入口文件');
+      if (choice === '打开入口文件') quickActionOpenFile(entry);
     } catch (err) {
       reportCommandError(err);
     }
@@ -1314,9 +1329,8 @@ function createProviders(vscode, service, env) {
         return;
       }
       const cwd = quickActionWorkspaceFolder(doc) || path.dirname(entry);
-      const semaRoot = detectProjectRoot(entry);
       const config = readConfig();
-      const result = await runCliProcess(config.cliPath, [kind, entry, '--sema-root', semaRoot], cwd);
+      const result = await runCliProcess(config.cliPath, quickActionCliArgs(kind, entry), cwd);
       if (!result || result.exitCode !== 0 || result.error) {
         const detail = friendlyCliFailure(result);
         showErrorMessage('Jadeer: ' + kind + ' 失败' + (detail ? ': ' + detail : ''));

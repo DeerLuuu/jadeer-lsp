@@ -65,9 +65,13 @@ their own in the protocol.
   `schemaVersion 1` document (exit 0 / 4 only); stderr is only a bounded
   (64 KiB) tail for logs. `--diagnostics-json`, `-o`, `--`, `build`, `run`
   are never passed and nothing is written to the user tree.
-- Project root: import-resolution first (shared `src/vscode/scanner.js` tokens;
-  absolute non-std imports must all resolve under the candidate ancestor,
-  max 12 ancestors), else nearest `main.jde`, else single-file mode.
+- Project root: a valid `jadeer.json` with a usable `semaRoot` first (resolved
+  relative to the manifest directory; the entry must be inside it), else
+  import-resolution (shared `src/vscode/scanner.js` tokens; absolute non-std
+  imports must all resolve under the candidate ancestor, max 12 ancestors),
+  else nearest `main.jde`, else single-file mode. Diagnostics still pass
+  `--sema-root` explicitly to the check child so the shadow workspace stays
+  self-contained and never writes to the user tree.
 - Clean buffers → direct read-only check of the real file. Any unsaved change
   (trigger or another open document under the project root) → private shadow
   workspace under `os.tmpdir()/jadeer-lsp-*` containing only regular `*.jde`
@@ -152,8 +156,11 @@ unsaved/dirty buffers are always served; positions are UTF-16 per §5.2;
 completion maps candidates to `CompletionItem` per the frozen §7.2 table
 (snippet `insertTextFormat: 2`, markdown documentation, `sortText` =
 `sortGroup + "_" + label`); `definition` returns at most one `Location` for the
-triggering document (single-file scope, §7.7); `documentSymbol` converts the
-core tree recursively (selection clamped inside range); `foldingRange` carries
+triggering document (single-file scope, §7.7); `documentSymbol` prefers the
+compiler's `jadeer symbols <entry> --stdout` export for saved files in a valid
+manifest project and maps the current module recursively (selection clamped
+inside range), falling back to the in-process core tree for unsaved buffers,
+non-manifest files and CLI failures; `foldingRange` carries
 `kind` only for `comment`/`imports` and skips degenerate ranges. The server
 also calls the optional `features.onDocumentClosed(uri)` on `didClose` so the
 mirror buffer and its analysis are freed.
@@ -183,8 +190,9 @@ guard). Real-CLI tests skip only when `build/Release/jadeer.exe` is absent.
 - Diagnostics are published only for the triggering document; project
   diagnostics for other modules are filtered out (open that module to see its
   own diagnostics).
-- Project-root detection is a heuristic (12 ancestor levels; import resolution
-  then nearest `main.jde`); unusual layouts fall back to single-file mode.
+- Project-root detection is manifest-first (`jadeer.json` `semaRoot`), then a
+  heuristic (12 ancestor levels; import resolution then nearest `main.jde`);
+  unusual layouts fall back to single-file mode.
 - No formatting/rename/references/codeAction/semanticTokens/pull diagnostics
   over LSP. Logs never go to stdout; no network, telemetry or shell is used.
 - `shutdown`/`exit` wait at most ~600 ms for killed children and temp-dir
@@ -224,7 +232,8 @@ guard). Real-CLI tests skip only when `build/Release/jadeer.exe` is absent.
   native `jadeer` (e.g. `build/Release/jadeer.exe`, `jadeer --version` →
   `jadeer 1.0.0`); the server runs
   `jadeer check <absEntry> [--sema-root <absRoot>] --json` read-only. Project
-  root = nearest ancestor where all absolute non-std imports resolve, else
+  root = valid nearest `jadeer.json` `semaRoot` if the entry is inside it,
+  else nearest ancestor where all absolute non-std imports resolve, else
   nearest `main.jde` ancestor, else single-file. Clean buffers are checked
   in place; any unsaved change (trigger or another open document under the
   root) uses a temp-only shadow workspace. The server never writes to the

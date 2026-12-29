@@ -179,13 +179,16 @@ test('jadeer.runMain: reuses one Jadeer Run terminal across runs; creates a new 
   }
 });
 
-test('jadeer.runMain: jadeer.json semaRoot selects project mode root automatically', async () => {
+test('jadeer.runMain: jadeer.json is discovered by the CLI instead of passing --sema-root', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jadeer-project-root-'));
   const h = setup();
   try {
     const srcDir = path.join(root, 'app', 'src');
     fs.mkdirSync(srcDir, { recursive: true });
-    fs.writeFileSync(path.join(root, 'jadeer.json'), JSON.stringify({ semaRoot: 'app' }), 'utf8');
+    fs.writeFileSync(path.join(root, 'jadeer.json'), JSON.stringify({
+      name: 'demo', description: '', semaRoot: 'app', entry: 'src/main.jde',
+      build: { outDir: 'build', artifactName: 'main.jbc' }, run: { maxSteps: 'unlimited' }
+    }), 'utf8');
     const entry = path.join(srcDir, 'main.jde');
     fs.writeFileSync(entry, 'func main() -> void:\n    print(1)\n', 'utf8');
     const doc = h.mock.openDocument({ fsPath: entry, text: 'func main() -> void:\n    print(1)\n' });
@@ -194,7 +197,9 @@ test('jadeer.runMain: jadeer.json semaRoot selects project mode root automatical
     await h.mock.executeCommand('jadeer.runMain', doc.uri.toString());
     assert.equal(h.mock.terminals.length, 1);
     const term = h.mock.terminals[0];
-    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry, srcDir, path.join(root, 'app')));
+    // No --sema-root: the explicit entry discovers jadeer.json itself and
+    // therefore keeps semaRoot/build/run.maxSteps from being bypassed.
+    assert.equal(term.sentText, expectedRunCommand('C:\\tools\\jadeer.exe', entry, srcDir, null));
   } finally {
     h.dispose();
     fs.rmSync(root, { recursive: true, force: true });

@@ -7,8 +7,9 @@
 // `createToolkitService()` (D2: reuse in place, never copy). This module only
 // maps core results into LSP shapes (§7.2–§7.6), converts UTF-16 offsets to
 // LSP positions (§5.2/§5.4) and keeps its mirror documents in sync with the
-// server's document store. No CLI spawn, no disk access, no network, no
-// scanner/symbol logic duplicated here.
+// server's document store. documentSymbol additionally prefers the native
+// `jadeer symbols` export for clean saved manifest projects and falls back to
+// the JS analyzer; no network, no scanner/symbol logic duplicated here.
 //
 // Frozen t2 → t3 interface (server.js):
 //   completion(params, ctx)     → CompletionItem[]
@@ -25,6 +26,8 @@
 
 const { createToolkitService } = require('../src/vscode/service');
 const positions = require('./positions');
+const url = require('url');
+const nativeSymbols = require('./nativeSymbols');
 
 // §7.2 completion kind table (LSP CompletionItemKind values, frozen).
 const COMPLETION_KIND = Object.freeze({
@@ -265,6 +268,25 @@ function toDocumentSymbolNode(node, lineCount, contentLengthOf) {
 function documentSymbol(params, ctx) {
   const prep = prepare(params, ctx, 'documentSymbol');
   if (!prep) return [];
+  // Prefer the compiler's stable symbols export for saved project files.
+  // Fail-soft: any missing manifest/CLI/JSON condition returns to the JS core.
+  try {
+    if (typeof prep.uri === 'string' && /^file:/i.test(prep.uri) && typeof ctx.getConfig === 'function') {
+      const cfg = ctx.getConfig();
+      if (cfg && typeof cfg.cliPath === 'string') {
+        const fsPath = url.fileURLToPath(prep.uri);
+        const native = nativeSymbols.nativeDocumentSymbols({
+          cliPath: cfg.cliPath,
+          entryPath: fsPath,
+          text: prep.text,
+          timeoutMs: cfg.checkTimeoutMs
+        });
+        if (Array.isArray(native) && native.length >= 0) return native;
+      }
+    }
+  } catch (err) {
+    if (typeof ctx.log === 'function') ctx.log('warn', 'native documentSymbol fallback: ' + (err && err.message ? err.message : String(err)));
+  }
   const svc = ensureService();
   const tree = svc.documentSymbols({ uri: prep.uri });
   if (!Array.isArray(tree)) return [];

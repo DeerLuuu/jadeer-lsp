@@ -2,7 +2,7 @@
 
 Jadeer 语言的 VS Code 支持：TextMate 高亮、Snippets、最小 LSP（补全 / hover / 同文档跳转 / 文档符号 / 折叠 / 诊断）以及本地安全格式化。
 
-- 当前版本：**0.15.0**
+- 当前版本：**0.16.0**
 - VS Code：**≥ 1.80**
 - 无第三方 npm 依赖，无需 `npm install`，不使用 `vscode-languageclient`
 - LSP server 是内置的零依赖 Node.js stdio 服务器；需要 Node.js ≥ 16.17（扩展默认用 VS Code 的 `process.execPath` + `ELECTRON_RUN_AS_NODE=1` 尝试启动，失败再找 PATH 的 `node`）
@@ -16,7 +16,7 @@ Jadeer 语言的 VS Code 支持：TextMate 高亮、Snippets、最小 LSP（补�
 | 补全 | 关键字、类型、内建、std API、本地符号、`std.`/`std.fs.`/`self.` 接收者、`from std.* import` 等 |
 | Hover | Markdown 说明与 token 范围（UTF-16） |
 | 跳转定义 | 最小 LSP v1：**同文档**声明跳转 |
-| 文档符号 | 类/枚举容器与成员层级 |
+| 文档符号 | 类/枚举容器与成员层级；已保存的清单项目文件优先使用 `jadeer symbols` JSON，未保存/失败时回退本地分析 |
 | 折叠 | 缩进块、注释块、三引号字符串、import 组 |
 | 诊断 | 统一 native `jadeer check <entry> [--sema-root <root>] --json`，只读 stdout；脏缓冲在临时影子工作区检查，不写用户项目树 |
 | 格式化 | 仍由本地旧 provider 提供（仅安全空白处理） |
@@ -41,13 +41,13 @@ snippets/
 
 ```powershell
 cd S:\jadeer-lsp
-npx --yes @vscode/vsce package --out jadeer-language-0.15.0.vsix
+npx --yes @vscode/vsce package --out jadeer-language-0.16.0.vsix
 ```
 
 本地安装：
 
 ```powershell
-code --install-extension .\jadeer-language-0.15.0.vsix
+code --install-extension .\jadeer-language-0.16.0.vsix
 ```
 
 VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F5 启动 Extension Development Host。
@@ -86,12 +86,12 @@ VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F
 - `Jadeer: Reset Toolkit Service`
 - `Jadeer: Restart LSP Server`
 - `Jadeer: Run main`（也可点击 `func main` 上方的 `▶ Run main` CodeLens，或使用编辑器标题栏/右键菜单）
-- `Jadeer: New Project` — 输入新项目目录路径，执行 `jadeer new <path>`，成功后可直接打开 `main.jde`
-- `Jadeer: Init Project` — 在当前工作区目录执行 `jadeer init <dir>`（无工作区时询问目录），成功后可直接打开 `main.jde`
-- `Jadeer: Build Main` — 保存当前 `.jde` 文件并执行 `jadeer build <entry>`（编辑器标题栏也有按钮）
-- `Jadeer: Check Main` — 保存当前 `.jde` 文件并执行 `jadeer check <entry>`（编辑器标题栏也有按钮）
+- `Jadeer: New Project` — 输入新项目目录路径，执行 `jadeer new <path>`（生成 `main.jde` + 完整默认 `jadeer.json`），成功后按清单 `entry` 打开入口（默认 `main.jde`）
+- `Jadeer: Init Project` — 在当前工作区目录执行 `jadeer init <dir>`（无工作区时询问目录），补写 `main.jde` / `jadeer.json`，成功后按清单 `entry` 打开入口
+- `Jadeer: Build Main` — 保存当前 `.jde` 文件并执行 `jadeer build <entry>`（编辑器标题栏也有按钮）；清单项目不传 `--sema-root`，遵循清单默认输出配置
+- `Jadeer: Check Main` — 保存当前 `.jde` 文件并执行 `jadeer check <entry>`（编辑器标题栏也有按钮）；清单项目不传 `--sema-root`
 
-`new` / `init` / `build` / `check` 直接以子进程调用 `jadeer.toolkit.cliPath`，不经过 shell；成功/失败和 CLI 错误输出会以 VS Code 通知显示，不会创建多余终端。`build` 默认在入口文件旁生成同名 `.jbc`（以 CLI 行为为准）。
+`new` / `init` / `build` / `check` 直接以子进程调用 `jadeer.toolkit.cliPath`，不经过 shell；成功/失败和 CLI 错误输出会以 VS Code 通知显示，不会创建多余终端。`build` 的默认输出以 CLI 与 `jadeer.json` 的 `build.outDir` / `build.artifactName` 为准（没有清单时仍为入口旁的 `.jbc`）。`Run main` / `Build Main` / `Check Main` 操作当前 `.jde` 文件；`New Project` / `Init Project` 成功后按清单 `entry` 打开入口。
 
 快速运行会：
 
@@ -100,35 +100,37 @@ VS Code Dev Host（开发/试用）：用 VS Code 打开 `S:\jadeer-lsp`，按 F
 - 在工作区根（无工作区时为文件目录）打开 VS Code 默认 shell 的 `Jadeer Run` 集成终端
 - 在该 shell 中执行 `jadeer run <entry.jde>`；运行结束后回到 shell 提示符，**终端保持打开**，输出/错误可继续查看
 - 复用已有的 `Jadeer Run` 终端：终端仍存活时不会重复创建；只有终端被关闭或进程退出后才新建。每次运行会先切换到当前工作区目录
-- 自动项目模式：`Run main` / `Build Main` / `Check Main` 会检测项目根并自动附带 `--sema-root <root>`，无需手动输入。检测顺序：
-  1. 从入口文件目录向上查找 `jadeer.json`；若其中有 `"semaRoot": "..."`，相对该文件目录解析；否则使用该目录
-  2. 最近的包含 `main.jde` 的祖先目录（`jadeer new` 约定）
-  3. 入口文件所在目录
-
-可选项目配置 `jadeer.json`（放在项目根目录）：
-
-```json
-{
-  "semaRoot": "."
-}
-```
-
-例如入口在 `app/src/main.jde`、模块根在 `app/` 时，可在根目录放：
+- 项目模式与 `jadeer.json`：
+  - 若从入口文件目录向上找到 `jadeer.json`，插件**不再传 `--sema-root`**，而是让原生 CLI 自己发现清单。这样清单中的 `semaRoot`、`entry`、`build.outDir`、`build.artifactName`、`run.maxSteps` 都会保持生效。
+  - 没有清单时仍沿用旧的项目根探测：最近的包含 `main.jde` 的祖先目录 → 入口文件所在目录，并传 `--sema-root <root>`。
+  - LSP 诊断的项目根探测优先采用合法 `jadeer.json` 的 `semaRoot`（相对清单目录解析）；没有可用清单时再使用 import 解析 / `main.jde` 启发式。
+  - 已保存且位于合法清单项目内的 `.jde`，`textDocument/documentSymbol` 优先调用 `jadeer symbols <entry> --stdout` 并把结果映射为 LSP 符号；未保存缓冲、CLI 不可用或调用失败时回退内置 JS 分析。
+- 项目清单 `jadeer.json`（放在项目根目录）的默认完整模板：
 
 ```json
 {
-  "semaRoot": "app"
+  "name": "<目标目录名>",
+  "description": "",
+  "semaRoot": ".",
+  "entry": "main.jde",
+  "build": {
+    "outDir": "build",
+    "artifactName": "main.jbc"
+  },
+  "run": {
+    "maxSteps": "unlimited"
+  }
 }
 ```
 
-之后插件会执行类似：`jadeer run app/src/main.jde --sema-root app`。
+`jadeer new` / `jadeer init` 会生成这份模板（`name` 取目标目录名；`init` 只补写缺失的清单，不覆盖已有自定义清单）。`semaRoot` 相对清单目录解析；完整字段与错误规则以 [jadeer-docs 项目结构](https://deerluuu.github.io/jadeer-docs/docs/project-structure/#项目清单-jadeerjson) 为准。
 - 不经过旧诊断桥，不向用户项目树写额外文件
 
 ## 已知限制（最小 LSP v1）
 
 - 首次补全需要等待内置 LSP server 完成启动（Node + `initialize`）。在 `starting`/`restarting` 状态下，按最小 LSP 契约不返回旧本地补全；server `ready` 后补全走 stdio LSP 请求。若仍觉得触发慢，可把 VS Code 的 `editor.quickSuggestionsDelay` 设为 `0` 并确认 `editor.quickSuggestions` 对 `other` 打开；也可用 `Ctrl+Space` 手动触发
-- 仅单文件功能：不跨文件/项目符号索引
-- 无 references / rename / workspaceSymbol / codeAction / semanticTokens
+- 补全 / hover / 跳转定义仍是单文件功能；文档符号在保存的清单项目文件上优先使用 `jadeer symbols` 的模块级结果；尚无 workspaceSymbol / references / rename
+- 无 codeAction / semanticTokens
 - 无 LSP formatting（格式化仍本地）
 - 无 pull diagnostics；诊断只发布给触发文档
 - `jadeer.lsp.enabled=false` 时旧诊断桥有已知缺陷（旧 CLI 协议不兼容、可能写回未保存缓冲）；默认不要启用
